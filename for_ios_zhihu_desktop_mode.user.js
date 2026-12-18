@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎全站自适应
 // @namespace    http://tampermonkey.net/
-// @version      1.36
-// @description  知乎桌面版单栏阅读，PC 居中最大 680px，手机自适应屏宽，自动修复溢出。
+// @version      1.37
+// @description  知乎桌面版单栏阅读，PC 居中最大 540px，手机自适应屏宽，自动修复溢出。
 // @author       mianxiu
 // @match        *://*.zhihu.com/*
 // @run-at       document-start
@@ -33,7 +33,7 @@
     const baseCss = `
 
         /* --- 全局基础 --- */
-        :root { --zhihu-reading-width: 680px; }
+        :root { --zhihu-reading-width: 540px; }
         html, body, #root {
             background: #fff !important;
             color-scheme: light;
@@ -1369,7 +1369,7 @@ padding-bottom:0!important;
         // ── 诊断数据 ──
         const data = {
             timestamp: new Date().toISOString(),
-            version: '1.36',
+            version: '1.37',
             url: location.href,
             pathname: location.pathname,
             hasRoot: !!document.getElementById('root'),
