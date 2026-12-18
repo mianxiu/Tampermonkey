@@ -1,16 +1,30 @@
 // ==UserScript==
 // @name         知乎全站自适应
 // @namespace    http://tampermonkey.net/
-// @version      1.32
-// @description  桌面版网页适配手机宽度。JS 端实时修复溢出容器（扫描 rect.right>viewport 的元素直接 setProperty）
+// @version      1.36
+// @description  知乎桌面版单栏阅读，PC 居中最大 680px，手机自适应屏宽，自动修复溢出。
 // @author       mianxiu
 // @match        *://*.zhihu.com/*
 // @run-at       document-start
 // @grant        none
 // ==/UserScript==
 
-(function() {
+(function startZhihuLayout() {
     'use strict';
+
+    // 保留知乎的原始错误响应，不在 JSON 等非网页文档上叠加搜索按钮。
+    if (document.contentType !== 'text/html') return;
+
+    // document-start 可能早于 <html>。只等根节点，避免错过首屏渲染。
+    if (!document.documentElement) {
+        const pending = new MutationObserver(() => {
+            if (!document.documentElement) return;
+            pending.disconnect();
+            startZhihuLayout();
+        });
+        pending.observe(document, { childList: true });
+        return;
+    }
 
     // 默认隐藏 Header
     let isHeaderHidden = true;
@@ -19,15 +33,22 @@
     const baseCss = `
 
         /* --- 全局基础 --- */
+        :root { --zhihu-reading-width: 680px; }
         html, body, #root {
             background: #fff !important;
             color-scheme: light;
             width: 100% !important;
+            min-width: 0 !important;
             max-width: 100% !important;
             margin: 0 !important;
             padding: 0 !important;
             /* 用 clip 而非 hidden：hidden 会把 overflow-y 逼成 auto，凭空多一条纵向滚动条 */
             overflow-x: clip !important;
+        }
+        /* 登录页的扫码和表单并排时需要 733px，保留原有登录布局。 */
+        #root:not(:has(.SignFlowHomepage)) {
+            max-width: var(--zhihu-reading-width) !important;
+            margin-inline: auto !important;
         }
         *, *::before, *::after {
             box-sizing: border-box !important;
@@ -47,13 +68,15 @@
             height: auto !important;
         }
 
-        /* Header 宽度约束（即便 JS 还没隐藏） */
+        /* 旧版固定 Header，新版固定它的外层。二者都要与正文对齐。 */
+        #root > div > div:has(> .LeanAppHeaderBar),
         header.AppHeader,
         header[role="banner"] {
             width: 100% !important;
             min-width: 0 !important;
-            max-width: 100% !important;
-            margin: 0 !important;
+            max-width: var(--zhihu-reading-width) !important;
+            inset-inline: 0 !important;
+            margin: 0 auto !important;
             overflow: hidden !important;
         }
 
@@ -85,7 +108,7 @@
 
         /* 强制主容器撑满：适配首页、问题页、搜索页 */
 
-        /* 页面所有主要容器填满视口 */
+        /* 页面所有主要容器填满正文列 */
         #root > div,
         #root > div > main,
         #root .App-main,
@@ -151,6 +174,47 @@ padding-left:20px;
         max-height:100%!important;
         padding-left:20px;
         }
+
+        /* 登录页的扫码栏和表单在窄屏改为上下排列，保留两种登录方式。 */
+        @media (max-width: 700px) {
+            .SignFlowHomepage {
+                height: auto !important;
+                min-height: 100vh;
+            }
+            .SignFlowHomepage-content {
+                flex: none !important;
+                padding: 24px 0;
+            }
+            .SignFlowHomepage .signQr-container {
+                flex-direction: column-reverse !important;
+                align-items: center;
+                width: min(400px, 100%) !important;
+                height: auto !important;
+            }
+            .SignFlowHomepage .signQr-rightContainer,
+            .SignFlowHomepage .signQr-rightContainer > div,
+            .SignFlowHomepage .signQr-leftContainer {
+                width: 100% !important;
+                min-width: 0 !important;
+                border-left: 0 !important;
+            }
+            .SignFlow .SignFlow-accountInputContainer,
+            .SignFlow .Input {
+                min-width: 0 !important;
+            }
+            .SignFlow-tabs {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 0 16px;
+            }
+            .SignFlow-tabs .SignFlow-tab { margin-right: 0 !important; }
+            .SignFlow-tabs .SignFlow-orgLink {
+                position: static !important;
+                margin-left: auto;
+            }
+        }
+        body:has(.SignFlowHomepage) #toggle-header-btn { display: none; }
 
         /* --- 发现页(Explore)宽度修复 --- */
         .ExploreHomePage,
@@ -238,6 +302,127 @@ padding-left:20px;
         .Search-container > [data-zhihu-search-sidebar] {
             display: none !important;
         }
+        /* 新版桌面布局将导航、空白占位和右栏移到了 App-main 外面。
+           搜索页右栏固定 320px，单靠限制父元素宽度会把正文压到 0。 */
+        #root > div > div:has(> aside nav) > :is(aside, div:empty),
+        #root > div > div:has(> aside nav) > div:has(> div > main.App-main) > aside,
+        html:not([data-zhihu-header-visible]) #root > div > div:has(> .LeanAppHeaderBar) + div:empty {
+            display: none !important;
+        }
+        #root > div > div:has(> aside nav),
+        #root > div > div:has(> aside nav) > div:has(> div > main.App-main),
+        .Search-container > div:has(> .SearchMain) {
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+            padding-inline: 0 !important;
+            margin-inline: 0 !important;
+        }
+        .Search-container > div:has(> .SearchMain) {
+            flex: 1 1 100% !important;
+        }
+        .Topstory .TopstoryItem,
+        .Topstory .HotItem,
+        .SearchMain .List {
+            padding-inline: 12px !important;
+        }
+        /* 个人主页的封面和动态各有一层桌面定宽容器。 */
+        .App-main div:has(> .Card > .ProfileHeader-wrapper),
+        .App-main div:has(> div > .Card > .ProfileHeader-wrapper),
+        .App-main div:has(> .ProfileMain),
+        .ProfileMain {
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+            padding-inline: 0 !important;
+            margin-inline: 0 !important;
+        }
+        .ProfileMain .ProfileMain-tabs {
+            max-width: 100% !important;
+            overflow-x: auto !important;
+            overscroll-behavior-x: contain;
+            scrollbar-width: none;
+        }
+        /* 新回答在翻页和切换排序时异步插入，首帧就约束正文外的定宽包装层。 */
+        .ProfileMain .Profile-answers .List-item,
+        .ProfileMain .Profile-answers .List-item div:has(> .AnswerItem) {
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+            margin-inline: 0 !important;
+        }
+        @media (max-width: 768px) {
+            .ProfileHeader-userCover,
+            .ProfileHeader-userCover .UserCoverEditor,
+            .ProfileHeader-userCover .UserCoverEditor > div:has(> .UserCover),
+            .ProfileHeader-userCover .UserCover {
+                height: clamp(120px, 24vw, 184px) !important;
+            }
+            .ProfileHeader-userCover .UserCover-image {
+                width: 100% !important;
+                height: 100% !important;
+                object-fit: cover;
+            }
+            .ProfileHeader-userCover .UserCoverEditor-simpleEditButton {
+                left: 14px !important;
+                right: auto !important;
+                top: 12px !important;
+            }
+            .ProfileHeader-main { margin: 0 14px 12px !important; }
+            .ProfileHeader-main .ProfileHeader-avatar {
+                top: -32px !important;
+                left: 0 !important;
+            }
+            .ProfileHeader-main .ProfileHeader-avatar,
+            .ProfileHeader-avatar .UserAvatar {
+                width: 80px !important;
+                height: 80px !important;
+            }
+            .ProfileHeader-avatar .UserAvatar-inner {
+                width: 100% !important;
+                height: 100% !important;
+                object-fit: cover;
+            }
+            /* 桌面版用 164px 的透明边框给头像占位。只让姓名避开头像。 */
+            .ProfileHeader-main .ProfileHeader-content {
+                border-left: 0 !important;
+                padding: 0 !important;
+                overflow-wrap: anywhere;
+            }
+            .ProfileHeader-contentHead {
+                padding: 8px 0 4px 92px !important;
+                min-height: 52px;
+                align-items: center;
+            }
+            .ProfileHeader-title {
+                min-width: 0;
+                flex-wrap: wrap;
+            }
+            .ProfileHeader-name { font-size: 20px !important; }
+            .ProfileHeader-content > div:has(> .ProfileButtonGroup) {
+                flex-flow: row wrap !important;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+            }
+            .ProfileHeader-content .ProfileButtonGroup {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+            .ProfileHeader-content .ProfileButtonGroup .Button {
+                margin: 0 !important;
+                padding-inline: 10px !important;
+                white-space: nowrap;
+            }
+            .ProfileMain .ProfileMain-tabs { padding-left: 12px !important; }
+            .ProfileMain .ProfileMain-tabs.withSearchIcon { padding-right: 74px !important; }
+            .ProfileMain .List { padding: 0 12px !important; }
+            .ProfileMain .ContentItem-actions {
+                flex-wrap: wrap;
+                row-gap: 4px;
+            }
+        }
         /* 全站评论只保留阅读，隐藏旧版编辑器及 JS 标记的新版 hash 容器。 */
         .CommentEditor,
         .CommentEditorV2,
@@ -283,6 +468,11 @@ padding-left:20px;
             padding: 0 !important;
             overflow: hidden !important;
         }
+        /* 遮罩和外壳保持全屏，评论正文与页面同宽。 */
+        [data-zhihu-comment-shell] > [data-zhihu-comment-fill] {
+            max-width: var(--zhihu-reading-width) !important;
+            margin-inline: auto !important;
+        }
         [data-zhihu-comment-scroll] {
             flex: 1 1 0% !important;
             min-height: 0 !important;
@@ -312,7 +502,7 @@ padding-left:20px;
             color: #666 !important;
             fill: currentColor !important;
         }
-        /* 只隐藏 Header 本身，显示时让子元素恢复知乎原生布局。 */
+        /* 搜索按钮控制 Header 显隐。 */
         html:not([data-zhihu-header-visible]) header.AppHeader,
         html:not([data-zhihu-header-visible]) header[role="banner"] {
             display: none !important;
@@ -321,44 +511,46 @@ padding-left:20px;
             width: 100% !important;
             min-width: 0 !important;
         }
-        /* 小屏 Header 保留搜索入口，避免桌面导航挤压输入框。 */
-        @media (max-width: 768px) {
-            [data-zhihu-header-search-path] > :not([data-zhihu-header-search-path]):not(.SearchBar) {
-                display: none !important;
-            }
-            [data-zhihu-header-search-path] {
-                display: flex;
-                width: 100% !important;
-                min-width: 0 !important;
-                max-width: 100% !important;
-                margin: 0 !important;
-                gap: 0 !important;
-            }
-            header[data-zhihu-header-search-path] {
-                padding: 0 82px 0 12px !important;
-            }
-            header .SearchBar {
-                width: 100% !important;
-                min-width: 0 !important;
-                max-width: 100% !important;
-            }
-            header .SearchBar > :not(.SearchBar-tool) {
-                display: none !important;
-            }
-            header .SearchBar-tool,
-            header .SearchBar-tool > div,
-            header .SearchBar-tool .Popover,
-            header .SearchBar-input {
-                width: 100% !important;
-                min-width: 0 !important;
-                max-width: 100% !important;
-                flex: 1 1 auto !important;
-            }
-            header .SearchBar-input input {
-                width: 100% !important;
-                min-width: 0 !important;
-                max-width: 100% !important;
-            }
+        /* 各屏宽统一保留搜索入口，避免桌面导航挤压输入框。 */
+        [data-zhihu-header-search-path] > :not([data-zhihu-header-search-path]):not(.SearchBar) {
+            display: none !important;
+        }
+        [data-zhihu-header-search-path] {
+            display: flex;
+            flex: 1 1 auto !important;
+            /* 搜索结果页会把整行搜索框向上移出 Header。 */
+            transform: none !important;
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+            margin: 0 !important;
+            gap: 0 !important;
+            padding-inline: 0 !important;
+        }
+        header[data-zhihu-header-search-path] {
+            padding: 0 64px 0 12px !important;
+        }
+        header .SearchBar {
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+        }
+        header .SearchBar:has(> .SearchBar-tool) > :not(.SearchBar-tool) {
+            display: none !important;
+        }
+        header .SearchBar-tool,
+        header .SearchBar-tool > div,
+        header .SearchBar-tool .Popover,
+        header .SearchBar-input {
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+            flex: 1 1 auto !important;
+        }
+        header .SearchBar-input input {
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
         }
 
         /*搜索页*/
@@ -468,6 +660,10 @@ max-width:100px!important;
 max-height:70px!important;
 flex:none!important;
 object-fit:cover!important;
+}
+.HotItem-img {
+    /* 新版封面的遮罩仍按桌面图片高度绘制。 */
+    overflow: hidden !important;
 }
 .HotItem{
 align-items:flex-start!important;
@@ -663,8 +859,8 @@ padding-bottom:0!important;
         }
 
         /* --- 隐藏变动的 Placeholder --- */
-        input::-webkit-input-placeholder,
-        input::placeholder {
+        .SearchBar input::-webkit-input-placeholder,
+        .SearchBar input::placeholder {
             color: transparent !important;
         }
 
@@ -683,7 +879,8 @@ padding-bottom:0!important;
             align-items: center;
             justify-content: center;
             cursor: pointer;
-            z-index: 2147483647;
+            /* 低于诊断面板，避免挡住右上角关闭按钮。 */
+            z-index: 2147483645;
             box-shadow: 0 4px 12px rgba(0,0,0,0.2);
             font-size: 18px;
             opacity: 0.2;
@@ -870,11 +1067,21 @@ padding-bottom:0!important;
         }
     }
 
-    // 3b. JS 端修复：扫描所有 right > viewport 的块级元素，强制限制到视口内
-    //      专治 CSS-in-JS hash class wrapper（css-1gl8cva 等）——DOM 层级不可预测，CSS 选择器无法命中
+    // 每轮只测一次正文列。宽屏上的定宽容器可能超出正文，但仍在视口内。
+    function layoutBounds() {
+        const width = document.documentElement.clientWidth || window.innerWidth;
+        const viewport = { left: 0, right: width, width };
+        const root = document.getElementById('root');
+        const column = root?.getBoundingClientRect();
+        if (!column?.width || column.width >= width) return () => viewport;
+        return el => root.contains(el) && !el.closest('[role="dialog"], [data-zhihu-comment-overlay]')
+            ? column : viewport;
+    }
+
+    // 3b. 修复无法用稳定选择器命中的 CSS-in-JS 定宽容器。
     const fixOverflowingContainers = () => {
         hideSearchSidebar();
-        const vw = document.documentElement.clientWidth || window.innerWidth;
+        const boundsFor = layoutBounds();
         const toFix = [];
         // 只看块级/弹性容器（忽略 inline/span/button 等内联元素，它们 follow 父宽度）
         for (const el of document.querySelectorAll('div, section, header, main, nav, article, footer, table, ul, ol')) {
@@ -883,28 +1090,26 @@ padding-bottom:0!important;
             // 跳过不可见、太小、已正确约束的元素
             if (r.width < 200) continue;
             if (r.height < 5) continue; // 空容器不管
+            const bounds = boundsFor(el);
+            const overflow = Math.max(r.right - bounds.right, r.width - bounds.width);
+            if (overflow < 20 && r.width <= bounds.width + 1) continue;
             const s = getComputedStyle(el);
-            if (s.display === 'none' || s.visibility === 'hidden') continue;
-            const overflow = r.right - vw;
-            if (overflow <= 5) continue;
-            // 这个元素超出了视口，需要强制限制
-            // 计算它实际可用的最大宽度：视口 - 左偏移
-            const available = vw - r.left;
-            if (available < 100) continue; // 太窄，可能是定位异常
+            if (s.display === 'none' || s.visibility === 'hidden' || s.position === 'fixed') continue;
             let depth = 0;
             for (let parent = el.parentElement; parent; parent = parent.parentElement) depth++;
-            toFix.push({ el, overflow, depth });
+            toFix.push({ el, overflow, depth, bounds });
         }
         // 按溢出量从大到小排列，先修外层再修内层（避免修完外层后内层自动正确）
         toFix.sort((a, b) => a.depth - b.depth || b.overflow - a.overflow);
-        // 只修溢出量 >20px 的前 15 个（避免过度干涉，内层元素会随外层一起修正）
+        // 每轮最多修 15 个。小偏移仍容忍 20px，整块超过列宽的容器则直接收窄。
         const fixed = [];
         for (const item of toFix) {
             if (fixed.length >= 15) break;
             // 外层修复后，重新测量内层，避免用旧坐标重复压缩。
             const rect = item.el.getBoundingClientRect();
-            const available = vw - Math.max(0, rect.left);
-            if (rect.right - vw < 20 || available < 100) continue;
+            const { left, right, width } = item.bounds;
+            const available = right - Math.max(left, rect.left);
+            if (available < 100 || (rect.right - right < 20 && rect.width <= width + 1)) continue;
             if (!overflowStyles.has(item.el)) {
                 overflowStyles.set(item.el, overflowProperties.map(name => ({
                     name, value: item.el.style.getPropertyValue(name),
@@ -919,8 +1124,6 @@ padding-bottom:0!important;
             const cls = typeof item.el.className === 'string' ? item.el.className.trim().split(/\s+/).slice(0, 3).join(' ') : '';
             fixed.push((item.el.tagName + (cls ? '.' + cls : '') + ' +' + item.overflow + 'px'));
         }
-        // 如果还有被 Header 撑开的问题，直接限制到视口
-        // （header.AppHeader 可能不受上面逻辑覆盖，单独处理）
         if (fixed.length > 0) {
             console.log('[知乎适配] JS 修复 ' + fixed.length + ' 个溢出容器: ' + fixed.join(', '));
         }
@@ -953,16 +1156,18 @@ padding-bottom:0!important;
     //    （SPA 切换或桌面版模板可能没有/替换此 meta，需要持续兜底）
     const VIEWPORT_CONTENT = 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover';
     const enforceViewport = () => {
-        let vp = document.querySelector('meta[name="viewport"]');
-        if (!vp) {
-            vp = document.createElement('meta');
-            vp.setAttribute('name', 'viewport');
+        // 解析器可能在脚本创建 viewport 后再写入一条桌面宽度声明。
+        const viewports = [...document.querySelectorAll('meta[name="viewport"]')];
+        if (!viewports.length) {
+            const vp = document.createElement('meta');
+            vp.name = 'viewport';
             (document.head || document.documentElement).appendChild(vp);
+            viewports.push(vp);
         }
-        if (vp.getAttribute('content') !== VIEWPORT_CONTENT) {
-            vp.setAttribute('content', VIEWPORT_CONTENT);
+        for (const vp of viewports) {
+            if (vp.content !== VIEWPORT_CONTENT) vp.content = VIEWPORT_CONTENT;
+            if (document.head && vp.parentElement !== document.head) document.head.appendChild(vp);
         }
-        if (document.head && vp.parentElement !== document.head) document.head.appendChild(vp);
         // Safari 可用网页主题色为浏览器界面着色；同时覆盖知乎已有的深色主题色。
         let themes = document.querySelectorAll('meta[name="theme-color"]');
         if (!themes.length) {
@@ -1016,10 +1221,13 @@ padding-bottom:0!important;
     });
     function updateFloatingCollapse() {
         activeCollapse = undefined;
-        if (scrollingUp && !suppressCollapse && location.pathname.startsWith('/question/')
+        const profileAnswers = /^\/people\/[^/]+\/answers\/?$/.test(location.pathname);
+        if (scrollingUp && !suppressCollapse && (profileAnswers || location.pathname.startsWith('/question/'))
             && !document.documentElement.hasAttribute('data-zhihu-comments-open')) {
             const line = window.innerHeight * 0.35;
-            for (const content of [...document.querySelectorAll('.AnswerItem .RichContent:not(.is-collapsed)')].slice(0, 15)) {
+            const scope = profileAnswers ? document.querySelector('.ProfileMain .Profile-answers') : document;
+            const hits = scope?.querySelectorAll('.AnswerItem .RichContent:not(.is-collapsed)') || [];
+            for (const content of [...hits].slice(0, 15)) {
                 const rect = content.getBoundingClientRect();
                 if (rect.top >= line || rect.bottom <= line) continue;
                 activeCollapse = [...content.querySelectorAll('button.ContentItem-rightButton')]
@@ -1098,7 +1306,7 @@ padding-bottom:0!important;
             existing.remove();
         }
 
-        const vw = window.innerWidth;
+        const boundsFor = layoutBounds();
         const de = document.documentElement;
         const vp = document.querySelector('meta[name="viewport"]');
 
@@ -1107,7 +1315,9 @@ padding-bottom:0!important;
         for (const el of document.querySelectorAll('*')) {
             if (el.closest('#toggle-header-btn')) continue;
             const r = el.getBoundingClientRect();
-            if (r.width > 30 && r.right > vw + 1) {
+            const bounds = boundsFor(el);
+            const overflow = Math.max(r.right - bounds.right, r.width - bounds.width);
+            if (r.width > 30 && overflow > 1) {
                 const s = getComputedStyle(el);
                 found.push({
                     sel: el.tagName.toLowerCase()
@@ -1117,7 +1327,7 @@ padding-bottom:0!important;
                     id: el.id || null,
                     classes: typeof el.className === 'string' ? el.className.trim() : '',
                     rect: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom) },
-                    overflow: Math.round(r.right - vw),
+                    overflow: Math.round(overflow),
                     css: {
                         display: s.display, position: s.position, float: s.float,
                         width: s.width, minWidth: s.minWidth, maxWidth: s.maxWidth,
@@ -1137,13 +1347,33 @@ padding-bottom:0!important;
         }
         found.sort((a, b) => b.overflow - a.overflow);
 
+        // 只有外壳的错误页也可能恰好不溢出。区分正文是否出现和宽度是否合适。
+        const list = /^\/people\/[^/]+\/answers\/?$/.test(location.pathname);
+        const detail = /^\/question\/\d+\/answer\/\d+\/?$/.test(location.pathname);
+        let answers;
+        if (list || detail) {
+            const scope = list ? document.querySelector('.ProfileMain .Profile-answers') : document;
+            const items = scope?.querySelectorAll('.AnswerItem .RichContent-inner') || [];
+            const visible = [...items].filter(el => el.getBoundingClientRect().height > 0
+                && (el.textContent.trim() || el.querySelector('img, video')));
+            const first = visible[0]?.getBoundingClientRect();
+            answers = {
+                page: list ? '回答列表' : '回答详情',
+                rendered: visible.length,
+                firstWidth: first ? Math.round(first.width) : 0,
+                status: first ? '已显示正文' : /系统繁忙|稍后再试|暂时限制本次访问/.test(scope?.innerText || '')
+                    ? '页面提示加载失败' : '暂无可见正文',
+            };
+        }
+
         // ── 诊断数据 ──
         const data = {
             timestamp: new Date().toISOString(),
-            version: '1.32',
+            version: '1.36',
             url: location.href,
             pathname: location.pathname,
             hasRoot: !!document.getElementById('root'),
+            answers,
             viewport: {
                 innerWidth: window.innerWidth,
                 innerHeight: window.innerHeight,
@@ -1211,6 +1441,11 @@ padding-bottom:0!important;
         html += '</div>';
 
         // 视图信息
+        if (answers) {
+            html += '<div style="padding:8px;color:' + (answers.rendered ? '#fff' : '#fa0') + '">'
+                + answers.page + ' · ' + answers.status + ' · ' + answers.rendered + ' 条'
+                + (answers.rendered ? ' · 首条宽 ' + answers.firstWidth + 'px' : '') + '</div>';
+        }
         html += '<table style="width:100%;border-collapse:collapse;font-size:10px;font-family:monospace;">';
         html += '<tr style="background:#1a1a1a;"><td style="padding:4px 8px;color:#888;width:40%;">URL</td><td style="padding:4px 8px;">' + data.pathname.replace(/</g,'&lt;') + '</td></tr>';
         html += '<tr><td style="padding:4px 8px;color:#888;">innerWidth</td><td style="padding:4px 8px;"><b>' + data.viewport.innerWidth + '</b></td></tr>';
@@ -1226,7 +1461,9 @@ padding-bottom:0!important;
         html += '<b>溢出元素</b> — 按超出程度排序（共 ' + data.overview.overflowingElements + ' 个）';
         html += '</div>';
 
-        if (found.length === 0) {
+        if (found.length === 0 && answers?.rendered === 0) {
+            html += '<div style="padding:20px;color:#fa0;">正文未显示，暂时无法判断排版。</div>';
+        } else if (found.length === 0) {
             html += '<div style="padding:40px 20px;color:#0f0;text-align:center;font-size:14px;">✅ 所有元素都在视口宽度内，没有溢出</div>';
         } else {
             html += '<table style="width:100%;border-collapse:collapse;font-size:9px;font-family:monospace;table-layout:fixed;">';
@@ -1278,6 +1515,7 @@ padding-bottom:0!important;
             txt += '时间: ' + data.timestamp + '\n';
             txt += 'URL: ' + data.url + '\n';
             txt += 'pathname: ' + data.pathname + '\n';
+            if (answers) txt += answers.page + ' ' + answers.status + ' ' + answers.rendered + ' 条，首条宽 ' + answers.firstWidth + 'px\n';
             txt += 'innerWidth: ' + data.viewport.innerWidth + '  scrollWidth: ' + data.viewport.documentElement_scrollWidth + '\n';
             txt += 'screen: ' + data.viewport.screen.width + 'x' + data.viewport.screen.height + ' @' + data.viewport.screen.dpr + 'x\n';
             txt += 'viewport meta: ' + (data.viewport.viewportMeta || '(none)') + '\n';
