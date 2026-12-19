@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎全站自适应
 // @namespace    http://tampermonkey.net/
-// @version      1.38
-// @description  知乎单栏阅读，PC 经典蓝色导航、540px 居中排版，手机自适应屏宽，自动修复溢出。
+// @version      1.39
+// @description  知乎单栏阅读，PC 经典蓝色导航、640px 居中排版，手机自适应屏宽，自动修复溢出。
 // @author       mianxiu
 // @match        *://*.zhihu.com/*
 // @run-at       document-start
@@ -33,7 +33,7 @@
     const baseCss = `
 
         /* --- 全局基础 --- */
-        :root { --zhihu-reading-width: 540px; }
+        :root { --zhihu-reading-width: 640px; }
         html, body, #root {
             background: #fff !important;
             color-scheme: light;
@@ -1052,6 +1052,29 @@ padding-bottom:0!important;
                 color: #557fa6 !important;
                 background: #eff6fa !important;
             }
+            /* 收起放在正文右侧留白内，原生按钮仍在回答末尾。 */
+            #zhihu-collapse-btn {
+                left: min(calc(50% + var(--zhihu-reading-width) / 2 + 12px), calc(100% - 60px));
+                right: auto;
+                bottom: 18vh;
+                width: 56px;
+                padding: 6px 0;
+                border-radius: 4px;
+                font-size: 14px;
+                white-space: nowrap;
+                box-shadow: 0 1px 3px #00366e26;
+            }
+            #zhihu-collapse-btn,
+            #root .ContentItem-actions .ContentItem-rightButton:not(.ContentItem-expandButton) {
+                background: #e6f1fb !important;
+                border: 1px solid #bdd5eb !important;
+                color: #225599 !important;
+            }
+            #zhihu-collapse-btn:is(:hover, :focus-visible),
+            #root .ContentItem-actions .ContentItem-rightButton:not(.ContentItem-expandButton):hover {
+                background: #075db5 !important;
+                color: white !important;
+            }
         }
     `;
 
@@ -1418,11 +1441,42 @@ padding-bottom:0!important;
     window.addEventListener('keydown', event => {
         if (/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(event.key)) resumeCollapse();
     });
+    // 首页、搜索和问题页都使用原生收起动作。只在内容变化时查找按钮，滚动时复用。
+    let desktopFolds = [];
+    function refreshCollapseTargets() {
+        desktopFolds = classicScreen.matches
+            ? [...document.querySelectorAll('#root .RichContent:not(.is-collapsed) button.ContentItem-rightButton:not(.ContentItem-expandButton)')]
+                // 知乎在箭头图标前插入零宽空格。不要把“收起评论”当作收起答案。
+                .filter(button => /^收起(?:全文|回答)?$/.test(button.textContent.replace(/[\s\u200b]/g, ''))
+                    && !button.closest('.Modal-content, [role="dialog"]'))
+            : [];
+        updateFloatingCollapse();
+    }
+    function desktopCollapseTarget() {
+        let target, mostVisible = 0;
+        const top = isHeaderHidden ? 44 : 102;
+        for (const button of desktopFolds) {
+            if (!button.isConnected || button.disabled || button.closest('.is-collapsed')) continue;
+            const card = button.closest('.ContentItem, .AnswerItem') || button.closest('.RichContent');
+            if (!card) continue;
+            const rect = card.getBoundingClientRect();
+            const visible = Math.min(rect.bottom, innerHeight) - Math.max(rect.top, top);
+            if (visible <= mostVisible) continue;
+            const native = button.getBoundingClientRect();
+            if (!native.height) continue;
+            target = native.bottom > window.innerHeight ? button : undefined;
+            mostVisible = visible;
+        }
+        return target;
+    }
     function updateFloatingCollapse() {
         activeCollapse = undefined;
+        const commentsOpen = document.documentElement.hasAttribute('data-zhihu-comments-open');
         const profileAnswers = /^\/people\/[^/]+\/answers\/?$/.test(location.pathname);
-        if (scrollingUp && !suppressCollapse && (profileAnswers || location.pathname.startsWith('/question/'))
-            && !document.documentElement.hasAttribute('data-zhihu-comments-open')) {
+        if (classicScreen.matches && !commentsOpen) {
+            activeCollapse = desktopCollapseTarget();
+        } else if (scrollingUp && !suppressCollapse && !commentsOpen
+            && (profileAnswers || location.pathname.startsWith('/question/'))) {
             const line = window.innerHeight * 0.35;
             const scope = profileAnswers ? document.querySelector('.ProfileMain .Profile-answers') : document;
             const hits = scope?.querySelectorAll('.AnswerItem .RichContent:not(.is-collapsed)') || [];
@@ -1436,13 +1490,23 @@ padding-bottom:0!important;
         }
         collapseBtn.hidden = !activeCollapse;
     }
+    // 有些版本展开时只切换 class，没有插入新节点。
+    document.addEventListener('click', event => {
+        if (classicScreen.matches && event.target.closest?.('.ContentItem-more, .ContentItem-expandButton, .ContentItem-rightButton')) {
+            requestAnimationFrame(refreshCollapseTargets);
+        }
+    }, true);
+    classicScreen.addEventListener('change', refreshCollapseTargets);
+    window.addEventListener('resize', () => {
+        if (classicScreen.matches) updateFloatingCollapse();
+    });
     window.addEventListener('scroll', () => {
         if (scrollFrame) return;
         scrollFrame = requestAnimationFrame(() => {
             scrollFrame = undefined;
             const delta = window.scrollY - lastScrollY;
             lastScrollY = window.scrollY;
-            if (Math.abs(delta) < 4) return;
+            if (!classicScreen.matches && Math.abs(delta) < 4) return;
             scrollingUp = delta < 0;
             updateFloatingCollapse();
         });
@@ -1491,7 +1555,7 @@ padding-bottom:0!important;
         applyHeaderDisplay();
         hideCommentComposers();
         fullscreenComments();
-        updateFloatingCollapse();
+        refreshCollapseTargets();
         for (const el of overflowStyles.keys()) {
             if (!el.isConnected) overflowStyles.delete(el);
         }
@@ -1579,7 +1643,7 @@ padding-bottom:0!important;
         // ── 诊断数据 ──
         const data = {
             timestamp: new Date().toISOString(),
-            version: '1.38',
+            version: '1.39',
             url: location.href,
             pathname: location.pathname,
             hasRoot: !!document.getElementById('root'),

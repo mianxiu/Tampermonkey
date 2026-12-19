@@ -2,7 +2,7 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const readingWidth = 540;
+const readingWidth = 640;
 (async () => {
   const browser = await chromium.launch({channel:'msedge',headless:true});
   const page = await browser.newPage({viewport:{width:393,height:852}});
@@ -169,8 +169,54 @@ const readingWidth = 540;
     assert.equal((await startup.locator('[data-zhihu-comment-shell]').boundingBox()).width, 1440);
     await startup.setViewportSize({width:393,height:852});
     assert.equal((await startup.locator('.CommentContent').boundingBox()).width, 393);
+    // 首页展开后只改变 class，原生收起按钮在长回答末尾，图标前有零宽空格。
+    await startup.setViewportSize({width:1280,height:800});
+    await startup.evaluate(() => {
+      history.pushState(null, '', '/');
+      document.body.innerHTML = `
+        <style>
+          .is-collapsed .ContentItem-rightButton,
+          .RichContent:not(.is-collapsed) .ContentItem-more { display:none }
+          .ContentItem-actions { display:flex }
+        </style>
+        <div id="root"><main class="Topstory">
+          <article class="ContentItem AnswerItem"><div class="RichContent is-collapsed">
+            <div class="RichContent-inner" style="height:2100px">长回答</div>
+            <button class="ContentItem-more">阅读全文</button>
+            <div class="ContentItem-actions RichContent-actions">
+              <button class="ContentItem-rightButton">收起评论</button>
+              <button class="ContentItem-rightButton" id="native-fold"><span>收起</span><span>&#8203;</span></button>
+            </div>
+          </div></article>
+        </main></div>`;
+      const content = document.querySelector('.RichContent');
+      document.querySelector('.ContentItem-more').onclick = () => content.classList.remove('is-collapsed');
+      document.querySelector('#native-fold').onclick = () => content.classList.add('is-collapsed');
+    });
+    const floating = startup.locator('#zhihu-collapse-btn');
+    await startup.locator('#toggle-header-btn').waitFor({state:'visible'});
+    await startup.locator('.ContentItem-more').click();
+    await floating.waitFor({state:'visible',timeout:2000});
+    for (const width of [1280, 769, 1920]) {
+      await startup.setViewportSize({width,height:800});
+      const box = await floating.boundingBox();
+      assert(box.x >= (width + readingWidth) / 2 && box.x + box.width <= width,
+        'Desktop collapse must stay in the right margin at ' + width);
+    }
+    await startup.evaluate(() => scrollBy(0,400));
+    await startup.waitForTimeout(150);
+    await floating.click({timeout:2000});
+    await startup.locator('.ContentItem-more').waitFor({state:'visible',timeout:2000});
+    assert.equal(await floating.isVisible(), false);
+    await startup.locator('.ContentItem-more').click();
+    await floating.waitFor({state:'visible',timeout:2000});
+    await startup.locator('#native-fold').scrollIntoViewIfNeeded();
+    await floating.waitFor({state:'hidden',timeout:2000});
+    await startup.locator('#native-fold').click();
+    assert(await startup.locator('.RichContent.is-collapsed').isVisible());
+    assert.deepEqual(errors, []);
     await startup.close();
-    console.log('PASS: document-start, viewport, sign-in, desktop navigation, search, profiles, home and comments');
+    console.log('PASS: document-start, viewport, sign-in, desktop navigation, search, profiles, home, comments and desktop collapse');
     await page.setContent('<html><head></head><body><div id="root"><header class="AppHeader"><div><nav>navigation</nav><div class="SearchBar"><input placeholder="search"></div></div></header><main><section><div id="wrapper" style="width:1032px;max-width:1175px;margin-right:-630px"><div id="inner" style="width:100%;height:100px">Content</div></div></section></main></div></body></html>');
     await page.evaluate(fs.readFileSync(path.join(__dirname,'../for_ios_zhihu_desktop_mode.user.js'),'utf8'));
     await page.waitForTimeout(800);

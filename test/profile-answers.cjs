@@ -91,7 +91,7 @@ async function measure(page, selector, label, result) {
     });
     result.layouts.push({label,width,...metrics});
     const {viewport,documentWidth,left,right,contentWidth,clipped,bar} = metrics;
-    const column = Math.min(viewport, 540);
+    const column = Math.min(viewport, 640);
     const edge = (viewport - column) / 2;
     assert.equal(metrics.columnWidth, column, label + ' column width at ' + width);
     assert(documentWidth <= viewport + 1 && left >= edge - 1 && right <= edge + column + 1 && !clipped, label + ' clipped at ' + width);
