@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         知乎全站自适应
 // @namespace    http://tampermonkey.net/
-// @version      1.40
-// @description  知乎单栏阅读，PC 白色顶栏、640px 居中卡片，手机自适应屏宽，自动修复溢出。
+// @version      1.41
+// @description  知乎桌面版保留原生顶栏和搜索，隐藏侧栏与搜索分类，640px 居中阅读，手机自适应屏宽。
 // @author       mianxiu
+// @homepageURL  https://github.com/mianxiu/Tampermonkey
 // @match        *://*.zhihu.com/*
 // @run-at       document-start
 // @grant        none
@@ -26,7 +27,8 @@
         return;
     }
 
-    // 默认隐藏 Header
+    const desktopQuery = '(min-width: 769px) and (hover: hover) and (pointer: fine)';
+    // 移动端默认隐藏 Header
     let isHeaderHidden = true;
 
     // 1. 核心布局 CSS
@@ -83,16 +85,18 @@
             height: auto !important;
         }
 
-        /* 旧版固定 Header，新版固定它的外层。二者都要与正文对齐。 */
-        #root > div > div:has(> .LeanAppHeaderBar),
-        header.AppHeader,
-        header[role="banner"] {
-            width: 100% !important;
-            min-width: 0 !important;
-            max-width: var(--zhihu-reading-width) !important;
-            inset-inline: 0 !important;
-            margin: 0 auto !important;
-            overflow: hidden !important;
+        @media not all and ${desktopQuery} {
+            /* 窄屏搜索栏跟随阅读列。 */
+            #root > div > div:has(> .LeanAppHeaderBar),
+            header.AppHeader,
+            header[role="banner"] {
+                width: 100% !important;
+                min-width: 0 !important;
+                max-width: var(--zhihu-reading-width) !important;
+                inset-inline: 0 !important;
+                margin: 0 auto !important;
+                overflow: hidden !important;
+            }
         }
 
         body{
@@ -110,7 +114,8 @@
         .GlobalSideBar,
         .Question-sideColumn,
         div[data-za-detail-view-path-module="RightSideBar"],
-        .SearchSideBar {
+        .SearchSideBar,
+        html[data-zhihu-search-page] .HotSearchCard {
             display: none !important;
         }
 
@@ -336,10 +341,12 @@ padding-left:20px;
         .Search-container > div:has(> .SearchMain) {
             flex: 1 1 100% !important;
         }
-        .Topstory .TopstoryItem,
-        .Topstory .HotItem,
-        .SearchMain .List {
-            padding-inline: 12px !important;
+        @media not all and ${desktopQuery} {
+            .Topstory .TopstoryItem,
+            .Topstory .HotItem,
+            .SearchMain .List {
+                padding-inline: 12px !important;
+            }
         }
         /* 个人主页的封面和动态各有一层桌面定宽容器。 */
         .App-main div:has(> .Card > .ProfileHeader-wrapper),
@@ -519,6 +526,7 @@ padding-left:20px;
             fill: currentColor !important;
         }
         /* 搜索按钮控制 Header 显隐。 */
+        html:not([data-zhihu-header-visible]) header.LeanAppHeaderBar,
         html:not([data-zhihu-header-visible]) header.AppHeader,
         html:not([data-zhihu-header-visible]) header[role="banner"] {
             display: none !important;
@@ -527,46 +535,48 @@ padding-left:20px;
             width: 100% !important;
             min-width: 0 !important;
         }
-        /* 各屏宽统一保留搜索入口，避免桌面导航挤压输入框。 */
-        [data-zhihu-header-search-path] > :not([data-zhihu-header-search-path]):not(.SearchBar) {
-            display: none !important;
-        }
-        [data-zhihu-header-search-path] {
-            display: flex;
-            flex: 1 1 auto !important;
-            /* 搜索结果页会把整行搜索框向上移出 Header。 */
-            transform: none !important;
-            width: 100% !important;
-            min-width: 0 !important;
-            max-width: 100% !important;
-            margin: 0 !important;
-            gap: 0 !important;
-            padding-inline: 0 !important;
-        }
-        header[data-zhihu-header-search-path] {
-            padding: 0 64px 0 12px !important;
-        }
-        header .SearchBar {
-            width: 100% !important;
-            min-width: 0 !important;
-            max-width: 100% !important;
-        }
-        header .SearchBar:has(> .SearchBar-tool) > :not(.SearchBar-tool) {
-            display: none !important;
-        }
-        header .SearchBar-tool,
-        header .SearchBar-tool > div,
-        header .SearchBar-tool .Popover,
-        header .SearchBar-input {
-            width: 100% !important;
-            min-width: 0 !important;
-            max-width: 100% !important;
-            flex: 1 1 auto !important;
-        }
-        header .SearchBar-input input {
-            width: 100% !important;
-            min-width: 0 !important;
-            max-width: 100% !important;
+        @media not all and ${desktopQuery} {
+            /* 移动端只保留搜索入口，避免桌面导航挤压输入框。 */
+            [data-zhihu-header-search-path] > :not([data-zhihu-header-search-path]):not(.SearchBar) {
+                display: none !important;
+            }
+            [data-zhihu-header-search-path] {
+                display: flex;
+                flex: 1 1 auto !important;
+                /* 搜索结果页会把整行搜索框向上移出 Header。 */
+                transform: none !important;
+                width: 100% !important;
+                min-width: 0 !important;
+                max-width: 100% !important;
+                margin: 0 !important;
+                gap: 0 !important;
+                padding-inline: 0 !important;
+            }
+            header[data-zhihu-header-search-path] {
+                padding: 0 64px 0 12px !important;
+            }
+            header .SearchBar {
+                width: 100% !important;
+                min-width: 0 !important;
+                max-width: 100% !important;
+            }
+            header .SearchBar:has(> .SearchBar-tool) > :not(.SearchBar-tool) {
+                display: none !important;
+            }
+            header .SearchBar-tool,
+            header .SearchBar-tool > div,
+            header .SearchBar-tool .Popover,
+            header .SearchBar-input {
+                width: 100% !important;
+                min-width: 0 !important;
+                max-width: 100% !important;
+                flex: 1 1 auto !important;
+            }
+            header .SearchBar-input input {
+                width: 100% !important;
+                min-width: 0 !important;
+                max-width: 100% !important;
+            }
         }
 
         /*搜索页*/
@@ -581,31 +591,17 @@ padding-left:20px;
         .ContentItem-title{
         margin-bottom:10px;
         }
-        .RichContent-cover,
-        .HotLanding-contentItemCountWithoutSub
-        {
-        padding-left:10px;
-        }
+        .HotLanding-contentItemCountWithoutSub { padding-left: 10px; }
         .HotLanding-title{
          padding:10px;
         }
-        .List{
-        padding:20px;
+        @media not all and ${desktopQuery} {
+            .List { padding: 20px; }
+            .ContentItem-time { margin-bottom: 10px; }
+            .List-item { padding: 0 !important; margin-bottom: 20px !important; }
+            .RichContent-cover-inner.RichContent-cover--normal { left: auto !important; }
+            .ContentItem-actions { padding: 0 !important; margin: 0 !important; }
         }
-        .ContentItem-time{
-        margin-bottom:10px;
-        }
-.List-item{
-padding:0px!important;
-margin-bottom:20px!important;
-}
-.RichContent-cover-inner.RichContent-cover--normal{
-left:auto!important;
-}
-.ContentItem-actions{
-padding:0px!important;
-margin:0!important;
-}
 /* 知乎会为答案操作栏加 Sticky/is-fixed；保留原节点，让它随正文滚动。 */
 .ContentItem-actions,
 .RichContent-actions {
@@ -618,36 +614,38 @@ margin:0!important;
     z-index: auto !important;
     box-shadow: none !important;
 }
-.RichContent-actions {
-    flex-wrap: nowrap !important;
-    gap: 2px;
-    align-items: center !important;
-    white-space: nowrap !important;
-}
-.RichContent-actions .VoteButton {
-    padding: 0 4px !important;
-    min-width: 0 !important;
-    width: auto !important;
-    height: 30px !important;
-    line-height: 28px !important;
-}
-.RichContent-actions .VoteButton--down {
-    padding: 0 4px !important;
-    margin-left: 2px !important;
-}
-.RichContent-actions .ContentItem-action {
-    margin-left: 0 !important;
-    flex: none !important;
-}
-.RichContent-actions .ContentItem-rightButton:not(.ContentItem-expandButton) {
-    margin-left: auto !important;
-    padding: 2px 4px !important;
-    line-height: 22px !important;
-    border-radius: 999px !important;
-    background: #f0f6ff !important;
-    color: #1772f6 !important;
-    flex: none !important;
-}
+        @media not all and ${desktopQuery} {
+            .RichContent-actions {
+                flex-wrap: nowrap !important;
+                gap: 2px;
+                align-items: center !important;
+                white-space: nowrap !important;
+            }
+            .RichContent-actions .VoteButton {
+                padding: 0 4px !important;
+                min-width: 0 !important;
+                width: auto !important;
+                height: 30px !important;
+                line-height: 28px !important;
+            }
+            .RichContent-actions .VoteButton--down {
+                padding: 0 4px !important;
+                margin-left: 2px !important;
+            }
+            .RichContent-actions .ContentItem-action {
+                margin-left: 0 !important;
+                flex: none !important;
+            }
+            .RichContent-actions .ContentItem-rightButton:not(.ContentItem-expandButton) {
+                margin-left: auto !important;
+                padding: 2px 4px !important;
+                line-height: 22px !important;
+                border-radius: 999px !important;
+                background: #f0f6ff !important;
+                color: #1772f6 !important;
+                flex: none !important;
+            }
+        }
 @media (max-width: 480px) {
     .RichContent-actions button { font-size: 12px !important; }
     .RichContent-actions .ContentItem-action svg {
@@ -663,9 +661,9 @@ padding-bottom:5px!important;
 border:none!important;
 padding-left:0px!important;
 }
-.RichContent-cover{
-width:100px!important;
-}
+        @media not all and ${desktopQuery} {
+            .RichContent-cover { width: 100px !important; padding-left: 10px; }
+        }
 /* 热榜封面图：全局 height:auto 会让各图按原始比例高低不一，高图溢出行高盖住下一条。
    固定尺寸 + object-fit:cover 统一高度，消除重叠 */
 .HotItem-img,
@@ -741,14 +739,16 @@ padding-bottom:0!important;
     min-width: 0 !important;
     max-width: 100% !important;
 }
-        .Card.SearchResult-Card{
-        margin-bottom:0!important;
-        width:100%;
-        }
+        @media not all and ${desktopQuery} {
+            .Card.SearchResult-Card{
+            margin-bottom:0!important;
+            width:100%;
+            }
 
-        .Card.SearchResult-Card>.List-item,
-        #SearchMain{
-        width:100%!important;
+            .Card.SearchResult-Card>.List-item,
+            #SearchMain{
+            width:100%!important;
+            }
         }
 
         /* 内容列占据全部宽度 */
@@ -863,21 +863,23 @@ padding-bottom:0!important;
             min-width: 0 !important; /* 关键：允许 flex 子元素缩小至小于其内容宽度 */
         }
 
-        /* 搜索框修正 */
-        #root div.Popover label.SearchBar-input,
-        #root div.Popover > label.SearchBar-input {
-            margin-left: 0px !important;
-            width: 100% !important;
-        }
+        @media not all and ${desktopQuery} {
+            /* 搜索框修正 */
+            #root div.Popover label.SearchBar-input,
+            #root div.Popover > label.SearchBar-input {
+                margin-left: 0px !important;
+                width: 100% !important;
+            }
 
-        #root > div > div[class*="css-"] > header > div {
-            margin-left: 0px !important;
-        }
+            #root > div > div[class*="css-"] > header > div {
+                margin-left: 0px !important;
+            }
 
-        /* --- 隐藏变动的 Placeholder --- */
-        .SearchBar input::-webkit-input-placeholder,
-        .SearchBar input::placeholder {
-            color: transparent !important;
+            /* --- 隐藏变动的 Placeholder --- */
+            .SearchBar input::-webkit-input-placeholder,
+            .SearchBar input::placeholder {
+                color: transparent !important;
+            }
         }
 
         /* --- 悬浮按钮样式 --- */
@@ -929,132 +931,48 @@ padding-bottom:0!important;
         }
         #zhihu-collapse-btn[hidden] { display: none !important; }
 
-        /* 改版前的白色顶栏和卡片信息流。触屏设备和窄窗口沿用移动布局。 */
-        #zhihu-classic-nav { display: none; }
-        @media (min-width: 769px) and (hover: hover) and (pointer: fine) {
-            html:has(#zhihu-classic-nav), body:has(> #zhihu-classic-nav) {
-                background: #f6f6f6 !important;
-                scroll-padding-top: 62px;
-            }
-            body:has(> #zhihu-classic-nav) {
-                padding-top: 52px !important;
-            }
-            body:has(> #zhihu-classic-nav) #root {
-                background: transparent !important;
-                min-height: calc(100vh - 52px);
-            }
-            #zhihu-classic-nav {
-                display: flex;
-                position: fixed;
-                inset: 0 0 auto;
-                height: 52px;
-                gap: 28px;
-                padding-inline: calc((100% - var(--zhihu-reading-width)) / 2);
-                background: #fff;
-                box-shadow: 0 1px 3px #1212121a;
-                z-index: 999;
-            }
-            #zhihu-classic-nav a {
-                display: flex;
-                align-items: center;
-                font: 15px/1.5 "PingFang SC", "Microsoft YaHei", sans-serif;
-                color: #8590a6;
-                text-decoration: none;
-            }
-            #zhihu-classic-nav a:first-child {
-                width: 64px;
-                font-size: 28px;
-                color: #0066ff;
-            }
-            #zhihu-classic-nav a:first-child svg {
-                width: 64px;
-                fill: currentColor;
-            }
-            #zhihu-classic-nav a:not(:first-child):hover { color: #121212; }
-            #zhihu-classic-nav a[aria-current] {
-                color: #121212;
-                font-weight: 600;
-                box-shadow: inset 0 -3px #0066ff;
-            }
-            body:has(> #zhihu-classic-nav) #toggle-header-btn {
-                top: 9px;
-                right: calc((100% - var(--zhihu-reading-width)) / 2);
-                width: 260px;
-                height: 34px;
-                padding: 0 14px;
-                flex-direction: row-reverse;
-                justify-content: space-between;
-                font-size: 14px;
-                color: #68758b;
-                background: #f6f6f6;
-                border: 1px solid #ebebeb;
-                border-radius: 17px;
-                box-shadow: none;
-                opacity: 1;
-            }
-            body:has(> #zhihu-classic-nav) #toggle-header-btn:hover {
-                background: white;
-                color: #175199;
-                border-color: #8590a6;
-            }
-            body:has(> #zhihu-classic-nav) #toggle-header-btn svg {
-                width: 16px;
-                height: 16px !important;
-            }
-            body:has(> #zhihu-classic-nav) #toggle-header-btn::after { content: "搜索知乎"; }
-            body:has(> #zhihu-classic-nav) #toggle-header-btn[aria-expanded="true"] {
-                width: auto;
-                padding: 0;
-                border: none;
-                background: transparent;
-                color: #0066ff;
-            }
-            body:has(> #zhihu-classic-nav) #toggle-header-btn[aria-expanded="true"] svg { display: none; }
-            body:has(> #zhihu-classic-nav) #toggle-header-btn[aria-expanded="true"]::after { content: "收起搜索"; }
-            html[data-zhihu-comments-open] #zhihu-classic-nav { display: none; }
-            /* 搜索打开时保留知乎原生输入框和联想列表。 */
-            body:has(> #zhihu-classic-nav) #root > div > div:has(> .LeanAppHeaderBar),
-            body:has(> #zhihu-classic-nav) header.AppHeader {
-                top: 52px !important;
-            }
-            body:has(> #zhihu-classic-nav) header[data-zhihu-header-search-path] {
-                padding-inline: 16px !important;
-            }
-            #root :is(.Card, .QuestionHeader, .TopstoryItem) {
-                background: #fff !important;
-                border-radius: 4px !important;
-                box-shadow: 0 1px 3px #1212121a !important;
-            }
-            #root .Topstory-mainColumnCard {
-                background: transparent !important;
-                box-shadow: none !important;
-            }
-            #root .Topstory .TopstoryItem {
-                padding: 18px 20px !important;
-                margin: 0 0 10px !important;
-                border: 0 !important;
+        /* PC 沿用知乎原生顶栏，正文单独居中，不让两侧栏或分类栏占位。 */
+        @media ${desktopQuery} {
+            html { scroll-padding-top: 68px; }
+            #toggle-header-btn { display: none; }
+            #root > div > div:has(> .LeanAppHeaderBar),
+            header.AppHeader {
+                inset-inline: 0 !important;
+                width: 100% !important;
+                min-width: 0 !important;
+                max-width: none !important;
             }
             #root .TopstoryItem--advertCard { display: none !important; }
-            #root .SearchResult-Card, #root .QuestionHeader { margin-bottom: 10px !important; }
-            #root .ContentItem-title, #root .HotItem-title {
-                font-size: 18px !important;
-                line-height: 1.6 !important;
-                font-weight: 600 !important;
-                margin: 0 0 6px !important;
+            #root .SearchMain .List { padding-inline: 0 !important; }
+            #root .SearchMain .SearchResult-Card,
+            #root .SearchMain .List-item {
+                padding-inline: 0 !important;
+                box-shadow: none !important;
             }
-            #root .QuestionHeader-title { font-size: 22px !important; line-height: 1.5 !important; }
-            #root :is(.ContentItem-title, .HotItem-title, .QuestionHeader-title, .ContentItem-title a) {
-                color: #121212 !important;
+            /* 仅搜索结果页去掉中间的分类。保留站点自身的标志链接、输入框和提交按钮。 */
+            html[data-zhihu-search-page] header :is([role="tablist"], nav):not([data-zhihu-header-search-path], [data-zhihu-logo-path]),
+            html[data-zhihu-search-page] [data-zhihu-header-search-path] >
+                :not([data-zhihu-header-search-path], [data-zhihu-logo-path], .SearchBar) {
+                display: none !important;
             }
-            #root :is(.ContentItem-title a:hover, .RichText a, .ContentItem-expandButton, .ContentItem-more) {
-                color: #175199 !important;
+            html[data-zhihu-search-page] [data-zhihu-header-search-path]:not(header) {
+                display: flex !important;
+                align-items: center;
+                justify-content: space-between;
+                transform: none !important;
+                min-width: 0 !important;
+                margin-inline: 0 !important;
+                flex: 1 1 auto !important;
             }
-            #root :is(.RichContent-inner, .RichText, .QuestionRichText) {
-                font-size: 15px !important;
-                line-height: 1.67 !important;
-                color: #121212 !important;
+            html[data-zhihu-search-page] [data-zhihu-header-search-path]:not([data-zhihu-logo-path]) {
+                justify-content: flex-end;
+                margin-left: auto !important;
             }
-            #root .Topstory .RichContent-inner { margin: 0 0 12px !important; }
+            html[data-zhihu-search-page] header .SearchBar {
+                width: min(100%, 300px) !important;
+                flex: 0 1 300px !important;
+                min-width: 0 !important;
+            }
             /* 收起放在正文右侧留白内，原生按钮仍在回答末尾。 */
             #zhihu-collapse-btn {
                 left: min(calc(50% + var(--zhihu-reading-width) / 2 + 12px), calc(100% - 60px));
@@ -1081,34 +999,33 @@ padding-bottom:0!important;
         }
     `;
 
-    // 2. 强力修改 Header 显示属性
+    // 2. 桌面保留站点 Header。移动端仍用浮动按钮开关搜索。
+    const desktopScreen = window.matchMedia(desktopQuery);
+    const headerSelector = 'header.LeanAppHeaderBar, header.AppHeader, header[role="banner"]';
     function applyHeaderDisplay() {
-        syncClassicNav();
-        document.documentElement.toggleAttribute('data-zhihu-header-visible', !isHeaderHidden);
+        const desktop = desktopScreen.matches;
+        const searchPage = location.pathname === '/search';
+        document.documentElement.toggleAttribute('data-zhihu-search-page', searchPage);
+        document.documentElement.toggleAttribute('data-zhihu-header-visible', desktop || !isHeaderHidden);
         btn.setAttribute('aria-expanded', String(!isHeaderHidden));
         btn.setAttribute('aria-label', isHeaderHidden ? '打开搜索' : '收起搜索');
-        const header = document.querySelector('header.AppHeader') || document.querySelector('header[role="banner"]');
-        if (header) {
-            const searchBar = header.querySelector('.SearchBar');
-            if (searchBar) {
-                for (let parent = searchBar.parentElement; parent && header.contains(parent); parent = parent.parentElement) {
-                    parent.setAttribute('data-zhihu-header-search-path', '');
-                }
-            }
-            if (isHeaderHidden) {
-                header.style.setProperty('display', 'none', 'important');
-            } else {
-                header.style.setProperty('display', 'block', 'important');
-                header.style.setProperty('width', '100%', 'important');
-            }
+        if (desktop && !searchPage) return;
+        const header = document.querySelector(headerSelector);
+        if (!header) return;
+        const searchBar = header.querySelector('.SearchBar');
+        if (!searchBar) return;
+        for (let node = searchBar.parentElement; node && header.contains(node); node = node.parentElement) {
+            node.setAttribute('data-zhihu-header-search-path', '');
         }
-
-        // 隐藏搜索框占位符文字的 JS 补丁（针对动态赋值）
-        const input = document.querySelector('.SearchBar-input input');
-        if (input && input.placeholder !== "") {
-            input.placeholder = "";
+        if (desktop) {
+            const logo = header.querySelector('svg[viewBox="0 0 64 30"]')
+                || header.querySelector('a[href="/"], a[href="https://www.zhihu.com/"], a[href="https://www.zhihu.com"]');
+            for (let node = logo; node && header.contains(node); node = node.parentElement) {
+                node.setAttribute('data-zhihu-logo-path', '');
+            }
         }
     }
+    desktopScreen.addEventListener('change', applyHeaderDisplay);
 
     // 新版评论编辑器、头像和发布工具栏不再具有稳定的容器类名。
     // 用编辑器提示定位，隐藏最小的完整编辑区，不触碰搜索或 AI 追问输入。
@@ -1265,7 +1182,9 @@ padding-bottom:0!important;
         const root = document.getElementById('root');
         const column = root?.getBoundingClientRect();
         if (!column?.width || column.width >= width) return () => viewport;
-        return el => root.contains(el) && !el.closest('[role="dialog"], [data-zhihu-comment-overlay]')
+        // PC 顶栏固定在视口两端，不能被正文的 640px 限制截断。
+        const header = desktopScreen.matches && root.querySelector(headerSelector);
+        return el => root.contains(el) && !(header && header.contains(el)) && !el.closest('[role="dialog"], [data-zhihu-comment-overlay]')
             ? column : viewport;
     }
 
@@ -1397,39 +1316,7 @@ padding-bottom:0!important;
         scheduleOverflowFix();
     };
 
-    // 4. 导航独立于 React 挂载点，沿用原来的搜索按钮和诊断手势。
-    const classicScreen = window.matchMedia('(min-width: 769px) and (hover: hover) and (pointer: fine)');
-    const classicNav = document.createElement('nav');
-    classicNav.id = 'zhihu-classic-nav';
-    classicNav.setAttribute('aria-label', '知乎导航');
-    classicNav.innerHTML = '<a href="https://www.zhihu.com/" aria-label="知乎">知乎</a>'
-        + '<a href="https://www.zhihu.com/">首页</a>'
-        + '<a href="https://www.zhihu.com/explore">发现</a>'
-        + '<a href="https://www.zhihu.com/hot">热榜</a>';
-    function syncClassicNav() {
-        if (!classicScreen.matches || !document.querySelector('#root main, #root .Topstory, #root .QuestionHeader, #root .ProfileMain')
-            || document.querySelector('.SignFlowHomepage')) {
-            classicNav.remove();
-            return;
-        }
-        if (!classicNav.isConnected) {
-            document.getElementById(classicNav.id)?.remove();
-            document.body.appendChild(classicNav);
-        }
-        // 复用本站的矢量标志，异步加载完成前显示蓝色文字。
-        const brand = classicNav.firstElementChild;
-        if (!brand.firstElementChild) {
-            const logo = document.querySelector('#root :is(header, aside) a > svg[viewBox="0 0 64 30"]');
-            if (logo) brand.replaceChildren(logo.cloneNode(true));
-        }
-        for (const link of classicNav.querySelectorAll('a:not(:first-child)')) {
-            if (link.pathname === location.pathname) link.setAttribute('aria-current', 'page');
-            else link.removeAttribute('aria-current');
-        }
-    }
-    classicScreen.addEventListener('change', syncClassicNav);
-
-    // 创建按钮
+    // 4. 移动搜索与浮动收起按钮
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.id = 'toggle-header-btn';
@@ -1453,7 +1340,7 @@ padding-bottom:0!important;
     // 首页、搜索和问题页都使用原生收起动作。只在内容变化时查找按钮，滚动时复用。
     let desktopFolds = [];
     function refreshCollapseTargets() {
-        desktopFolds = classicScreen.matches
+        desktopFolds = desktopScreen.matches
             ? [...document.querySelectorAll('#root .RichContent:not(.is-collapsed) button.ContentItem-rightButton:not(.ContentItem-expandButton)')]
                 // 知乎在箭头图标前插入零宽空格。不要把“收起评论”当作收起答案。
                 .filter(button => /^收起(?:全文|回答)?$/.test(button.textContent.replace(/[\s\u200b]/g, ''))
@@ -1463,7 +1350,7 @@ padding-bottom:0!important;
     }
     function desktopCollapseTarget() {
         let target, mostVisible = 0;
-        const top = isHeaderHidden ? 52 : 110;
+        const top = 58;
         for (const button of desktopFolds) {
             if (!button.isConnected || button.disabled || button.closest('.is-collapsed')) continue;
             const card = button.closest('.ContentItem, .AnswerItem') || button.closest('.RichContent');
@@ -1482,7 +1369,7 @@ padding-bottom:0!important;
         activeCollapse = undefined;
         const commentsOpen = document.documentElement.hasAttribute('data-zhihu-comments-open');
         const profileAnswers = /^\/people\/[^/]+\/answers\/?$/.test(location.pathname);
-        if (classicScreen.matches && !commentsOpen) {
+        if (desktopScreen.matches && !commentsOpen) {
             activeCollapse = desktopCollapseTarget();
         } else if (scrollingUp && !suppressCollapse && !commentsOpen
             && (profileAnswers || location.pathname.startsWith('/question/'))) {
@@ -1501,13 +1388,13 @@ padding-bottom:0!important;
     }
     // 有些版本展开时只切换 class，没有插入新节点。
     document.addEventListener('click', event => {
-        if (classicScreen.matches && event.target.closest?.('.ContentItem-more, .ContentItem-expandButton, .ContentItem-rightButton')) {
+        if (desktopScreen.matches && event.target.closest?.('.ContentItem-more, .ContentItem-expandButton, .ContentItem-rightButton')) {
             requestAnimationFrame(refreshCollapseTargets);
         }
     }, true);
-    classicScreen.addEventListener('change', refreshCollapseTargets);
+    desktopScreen.addEventListener('change', refreshCollapseTargets);
     window.addEventListener('resize', () => {
-        if (classicScreen.matches) updateFloatingCollapse();
+        if (desktopScreen.matches) updateFloatingCollapse();
     });
     window.addEventListener('scroll', () => {
         if (scrollFrame) return;
@@ -1515,7 +1402,7 @@ padding-bottom:0!important;
             scrollFrame = undefined;
             const delta = window.scrollY - lastScrollY;
             lastScrollY = window.scrollY;
-            if (!classicScreen.matches && Math.abs(delta) < 4) return;
+            if (!desktopScreen.matches && Math.abs(delta) < 4) return;
             scrollingUp = delta < 0;
             updateFloatingCollapse();
         });
@@ -1652,7 +1539,7 @@ padding-bottom:0!important;
         // ── 诊断数据 ──
         const data = {
             timestamp: new Date().toISOString(),
-            version: '1.40',
+            version: '1.41',
             url: location.href,
             pathname: location.pathname,
             hasRoot: !!document.getElementById('root'),

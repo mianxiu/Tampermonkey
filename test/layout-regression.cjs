@@ -53,14 +53,16 @@ const readingWidth = 640;
     }
     await startup.setViewportSize({width:393,height:852});
     await startup.evaluate(() => {
-      history.replaceState(null, '', '/');
+      history.replaceState(null, '', '/search?type=content&q=example');
       document.body.innerHTML = `
         <div id="root"><div>
           <div style="position:fixed;width:100%;top:0"><header class="LeanAppHeaderBar" role="banner" style="position:relative">
-            <a href="/"><svg viewBox="0 0 64 30"><path d="M0 0H64V30H0Z"/></svg></a>
-            <div style="padding:0 40px;display:flex;transform:translateY(-58px)">
-              <div style="flex:0 0 115px"><div class="SearchBar"><form class="SearchBar-tool">
-                <label class="SearchBar-input"><input></label>
+            <div style="padding:0 40px;display:flex;height:58px;transform:translateY(-58px)">
+              <a href="/"><svg width="64" viewBox="0 0 64 30"><path d="M0 0H64V30H0Z"/></svg></a>
+              <div class="css-test-tabs"><a>综合</a><a>用户</a><a>论文</a></div>
+              <div style="flex:0 0 115px"><div class="SearchBar"><form class="SearchBar-tool" style="display:flex;margin:0">
+                <label class="SearchBar-input" style="flex:1;min-width:0"><input style="width:100%" value="example"></label>
+                <button type="submit">搜索</button>
               </form></div></div>
             </div>
           </header></div><div style="height:58px"></div>
@@ -85,32 +87,47 @@ const readingWidth = 640;
     const nav = startup.locator('#zhihu-classic-nav');
     for (const width of [393, 375, readingWidth - 1, readingWidth, readingWidth + 1, 768, 769, 1024, 1920]) {
       await startup.setViewportSize({width,height:852});
+      if (width > 768) await startup.locator('header a[href="/"]').waitFor({state:'visible',timeout:2000});
       if (width === 1920) await startup.waitForTimeout(500); // 包括延迟溢出扫描
       const viewport = await startup.evaluate(() => document.documentElement.clientWidth);
       const column = Math.min(readingWidth, viewport);
       const edge = (viewport - column) / 2;
       for (const selector of ['#root', 'div:has(> .LeanAppHeaderBar)', 'header', '.SearchMain']) {
         const box = await startup.locator(selector).boundingBox();
-        assert.equal(box.width, column, selector + ' width at ' + width);
-        assert(Math.abs(box.x - edge) <= 0.5, selector + ' must be centered at ' + width);
+        const fullWidth = width > 768 && !['#root', '.SearchMain'].includes(selector);
+        assert.equal(box.width, fullWidth ? viewport : column, selector + ' width at ' + width);
+        assert(Math.abs(box.x - (fullWidth ? 0 : edge)) <= 0.5, selector + ' must be centered at ' + width);
       }
       const input = await startup.locator('.SearchBar input').boundingBox();
-      assert(input.y >= 0 && input.x >= edge && input.x + input.width <= edge + column);
       const title = await startup.locator('.ContentItem-title').boundingBox();
-      assert.equal(await nav.isVisible(), width > 768);
+      assert.equal(await nav.count(), 0);
+      assert.equal(await startup.locator('.css-test-tabs').isVisible(), false);
+      assert.equal(await startup.locator('aside nav').isVisible(), false);
+      assert.equal(await startup.locator('.HotSearchCard').isVisible(), false);
+      assert(input.y >= 0 && input.width > 150 && input.x + input.width <= viewport);
       if (width > 768) {
-        const topBar = await nav.boundingBox();
-        const toggle = await startup.locator('#toggle-header-btn').boundingBox();
-        assert(input.y >= topBar.y + topBar.height && title.y >= topBar.height);
-        assert.equal(toggle.x + toggle.width, edge + column);
-        assert.equal(await nav.locator('[aria-current]').innerText(), '首页');
-        assert.equal(await nav.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
-        assert.equal(await nav.locator('a:first-child svg').evaluate(el => getComputedStyle(el).fill), 'rgb(0, 102, 255)');
-        assert.equal(await startup.locator('.ContentItem-title').evaluate(el => getComputedStyle(el).color), 'rgb(18, 18, 18)');
+        const logo = await startup.locator('header a[href="/"]').boundingBox();
+        const submit = await startup.locator('header button[type=submit]').boundingBox();
+        assert(logo.x <= 40 && logo.width === 64 && logo.y >= 0);
+        assert(input.x >= viewport - 350 && submit.x + submit.width === viewport - 40);
+        assert.equal(await startup.locator('header input').inputValue(), 'example');
+        assert.equal(await startup.locator('#toggle-header-btn').isVisible(), false);
+        assert(title.y >= 58);
+      } else {
+        assert(input.x >= edge && input.x + input.width <= edge + column);
       }
       assert(title.width >= column - 48 && title.x >= edge && title.x + title.width <= edge + column,
         'Search results must fill the reading column');
     }
+    await startup.locator('header form').evaluate(form => {
+      form.onsubmit = event => {
+        event.preventDefault();
+        form.dataset.submitted = form.querySelector('input').value;
+      };
+    });
+    await startup.locator('header input').fill('新关键词');
+    await startup.locator('header button[type=submit]').click({timeout:2000});
+    assert.equal(await startup.locator('header form').getAttribute('data-submitted'), '新关键词');
     await startup.evaluate(() => {
       history.pushState(null, '', '/hot');
       document.querySelector('.App-main').innerHTML = `
@@ -133,8 +150,9 @@ const readingWidth = 640;
           </div></div>
         </div>`;
     });
-    await nav.locator('a[aria-current][href="https://www.zhihu.com/hot"]').waitFor({timeout:2000});
-    assert.equal(await nav.count(), 1);
+    await startup.waitForFunction(() => !document.documentElement.hasAttribute('data-zhihu-search-page'), null, {timeout:2000});
+    assert.equal(await nav.count(), 0);
+    assert(await startup.locator('.css-test-tabs').isVisible(), 'Restore native header when leaving search');
     for (const width of [320, 393, 768]) {
       await startup.setViewportSize({width,height:852});
       const box = selector => startup.locator(selector).boundingBox();
@@ -181,6 +199,7 @@ const readingWidth = 640;
           .is-collapsed .ContentItem-rightButton,
           .RichContent:not(.is-collapsed) .ContentItem-more { display:none }
           .ContentItem-actions { display:flex }
+          .TopstoryItem { padding:20px 0 }
         </style>
         <div id="root"><main class="Topstory">
           <div class="Card TopstoryItem"><article class="ContentItem AnswerItem"><div class="RichContent is-collapsed">
@@ -198,16 +217,14 @@ const readingWidth = 640;
       document.querySelector('#native-fold').onclick = () => content.classList.add('is-collapsed');
     });
     const floating = startup.locator('#zhihu-collapse-btn');
-    await startup.locator('#toggle-header-btn').waitFor({state:'visible'});
-    await nav.waitFor({state:'visible',timeout:2000});
-    assert.equal(await startup.locator('body').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(246, 246, 246)');
-    assert.equal(await startup.locator('#root').evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
+    await startup.locator('#toggle-header-btn').waitFor({state:'attached'});
+    assert.equal(await startup.locator('body').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
     const cards = await startup.locator('.TopstoryItem').evaluateAll(items => items.map(item => {
       const {top,bottom,width} = item.getBoundingClientRect();
-      return {top,bottom,width,background:getComputedStyle(item).backgroundColor};
+      return {top,bottom,width,padding:getComputedStyle(item).padding};
     }));
-    assert(cards.every(card => card.width === readingWidth && card.background === 'rgb(255, 255, 255)'));
-    assert.equal(cards[1].top - cards[0].bottom, 10);
+    assert(cards.every(card => card.width === readingWidth && card.padding === '20px 0px'));
+    assert.equal(cards[1].top, cards[0].bottom);
     await startup.locator('.ContentItem-more').click();
     await floating.waitFor({state:'visible',timeout:2000});
     for (const width of [1280, 769, 1920]) {
@@ -264,14 +281,17 @@ const readingWidth = 640;
     const tags = await page.locator('.QuestionHeader-topics .Tag').evaluateAll(els=>els.map(el=>({width:el.getBoundingClientRect().width,top:el.getBoundingClientRect().top})));
     assert(tags.every(t=>t.width<100), 'Topic pills must not become full-width rows');
     assert.equal(tags[0].top,tags[1].top);
+    assert.equal((await layout()).visible, true);
+    await page.locator('header.AppHeader').evaluate(el => el.style.position = 'fixed');
+    const legacy = await page.locator('header.AppHeader').boundingBox();
+    assert.equal(legacy.width, 1400);
+    assert.equal(legacy.x, 0);
+    await page.setViewportSize({width:393,height:852});
+    await page.locator('header.AppHeader').waitFor({state:'hidden',timeout:2000});
     await page.locator('#toggle-header-btn').click();
     await page.waitForTimeout(650);
     assert.equal((await layout()).visible,true);
     assert(await page.locator('.SearchBar input').isVisible());
-    await page.locator('header.AppHeader').evaluate(el => el.style.position = 'fixed');
-    const legacy = await page.locator('header.AppHeader').boundingBox();
-    assert.equal(legacy.width, readingWidth);
-    assert.equal(legacy.x, (1400 - readingWidth) / 2);
     await page.locator('#toggle-header-btn').dblclick();
     await page.waitForTimeout(650);
     assert.equal((await layout()).visible,true, 'Double click must not toggle Header');
