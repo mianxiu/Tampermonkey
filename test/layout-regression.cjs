@@ -57,6 +57,7 @@ const readingWidth = 640;
       document.body.innerHTML = `
         <div id="root"><div>
           <div style="position:fixed;width:100%;top:0"><header class="LeanAppHeaderBar" role="banner" style="position:relative">
+            <a href="/"><svg viewBox="0 0 64 30"><path d="M0 0H64V30H0Z"/></svg></a>
             <div style="padding:0 40px;display:flex;transform:translateY(-58px)">
               <div style="flex:0 0 115px"><div class="SearchBar"><form class="SearchBar-tool">
                 <label class="SearchBar-input"><input></label>
@@ -103,7 +104,9 @@ const readingWidth = 640;
         assert(input.y >= topBar.y + topBar.height && title.y >= topBar.height);
         assert.equal(toggle.x + toggle.width, edge + column);
         assert.equal(await nav.locator('[aria-current]').innerText(), '首页');
-        assert.equal(await startup.locator('.ContentItem-title').evaluate(el => getComputedStyle(el).color), 'rgb(34, 85, 153)');
+        assert.equal(await nav.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
+        assert.equal(await nav.locator('a:first-child svg').evaluate(el => getComputedStyle(el).fill), 'rgb(0, 102, 255)');
+        assert.equal(await startup.locator('.ContentItem-title').evaluate(el => getComputedStyle(el).color), 'rgb(18, 18, 18)');
       }
       assert(title.width >= column - 48 && title.x >= edge && title.x + title.width <= edge + column,
         'Search results must fill the reading column');
@@ -180,14 +183,15 @@ const readingWidth = 640;
           .ContentItem-actions { display:flex }
         </style>
         <div id="root"><main class="Topstory">
-          <article class="ContentItem AnswerItem"><div class="RichContent is-collapsed">
+          <div class="Card TopstoryItem"><article class="ContentItem AnswerItem"><div class="RichContent is-collapsed">
             <div class="RichContent-inner" style="height:2100px">长回答</div>
             <button class="ContentItem-more">阅读全文</button>
             <div class="ContentItem-actions RichContent-actions">
               <button class="ContentItem-rightButton">收起评论</button>
               <button class="ContentItem-rightButton" id="native-fold"><span>收起</span><span>&#8203;</span></button>
             </div>
-          </div></article>
+          </div></article></div>
+          <div class="Card TopstoryItem">下一条回答</div>
         </main></div>`;
       const content = document.querySelector('.RichContent');
       document.querySelector('.ContentItem-more').onclick = () => content.classList.remove('is-collapsed');
@@ -195,6 +199,15 @@ const readingWidth = 640;
     });
     const floating = startup.locator('#zhihu-collapse-btn');
     await startup.locator('#toggle-header-btn').waitFor({state:'visible'});
+    await nav.waitFor({state:'visible',timeout:2000});
+    assert.equal(await startup.locator('body').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(246, 246, 246)');
+    assert.equal(await startup.locator('#root').evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
+    const cards = await startup.locator('.TopstoryItem').evaluateAll(items => items.map(item => {
+      const {top,bottom,width} = item.getBoundingClientRect();
+      return {top,bottom,width,background:getComputedStyle(item).backgroundColor};
+    }));
+    assert(cards.every(card => card.width === readingWidth && card.background === 'rgb(255, 255, 255)'));
+    assert.equal(cards[1].top - cards[0].bottom, 10);
     await startup.locator('.ContentItem-more').click();
     await floating.waitFor({state:'visible',timeout:2000});
     for (const width of [1280, 769, 1920]) {
