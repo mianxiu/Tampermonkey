@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎全站自适应
 // @namespace    http://tampermonkey.net/
-// @version      1.37
-// @description  知乎桌面版单栏阅读，PC 居中最大 540px，手机自适应屏宽，自动修复溢出。
+// @version      1.38
+// @description  知乎单栏阅读，PC 经典蓝色导航、540px 居中排版，手机自适应屏宽，自动修复溢出。
 // @author       mianxiu
 // @match        *://*.zhihu.com/*
 // @run-at       document-start
@@ -49,6 +49,21 @@
         #root:not(:has(.SignFlowHomepage)) {
             max-width: var(--zhihu-reading-width) !important;
             margin-inline: auto !important;
+        }
+        /* 列表随内容增高，让文档接收滚动。保留弹窗和评论面板自己的滚动容器。 */
+        @media (max-width: 768px), (pointer: coarse) {
+            /* 推荐流末尾是零高度空节点，给它可见面积并留出底部安全区。 */
+            .Topstory-recommend > div:empty:last-child {
+                min-height: 2px !important;
+            }
+            .Topstory-recommend {
+                padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+            }
+            html:not([data-zhihu-comments-open]):not(:has([aria-modal="true"]))
+                :is(body, #root):has(:is(.Topstory-mainColumn, .Question-mainColumn, .SearchMain, .ProfileMain)) {
+                height: auto !important;
+                max-height: none !important;
+            }
         }
         *, *::before, *::after {
             box-sizing: border-box !important;
@@ -434,6 +449,7 @@ padding-left:20px;
         html[data-zhihu-comments-open] {
             overflow: hidden !important;
         }
+        [data-zhihu-comment-inactive] { pointer-events: none !important; }
         html[data-zhihu-comments-open] #toggle-header-btn,
         html[data-zhihu-comments-open] #zhihu-collapse-btn {
             display: none !important;
@@ -912,10 +928,136 @@ padding-bottom:0!important;
             z-index: 100;
         }
         #zhihu-collapse-btn[hidden] { display: none !important; }
+
+        /* 经典桌面版。触屏设备和窄窗口保留原来的阅读、搜索布局。 */
+        #zhihu-classic-nav { display: none; }
+        @media (min-width: 769px) and (hover: hover) and (pointer: fine) {
+            html:has(#zhihu-classic-nav), body:has(> #zhihu-classic-nav) {
+                background: #f2f4f6 !important;
+                scroll-padding-top: 58px;
+            }
+            body:has(> #zhihu-classic-nav) {
+                padding-top: 60px !important;
+            }
+            body:has(> #zhihu-classic-nav) #root {
+                min-height: calc(100vh - 60px);
+                box-shadow: 0 0 0 1px #dce1e5, 0 1px 4px #233d5510;
+            }
+            #zhihu-classic-nav {
+                display: flex;
+                position: fixed;
+                inset: 0 0 auto;
+                height: 44px;
+                padding-inline: calc((100% - var(--zhihu-reading-width)) / 2);
+                background: linear-gradient(#086ed5, #055db5);
+                border-bottom: 1px solid #044e97;
+                box-shadow: 0 1px 3px #00274c40;
+                z-index: 999;
+            }
+            #zhihu-classic-nav a {
+                padding: 0 17px;
+                font: 14px/43px "Microsoft YaHei", "PingFang SC", sans-serif;
+                color: #eff7ff;
+                text-shadow: 0 1px 1px #004485;
+                text-decoration: none;
+            }
+            #zhihu-classic-nav a:first-child {
+                padding: 0 24px 0 0;
+                font-size: 25px;
+                letter-spacing: 2px;
+                color: white;
+            }
+            #zhihu-classic-nav a:not(:first-child):is(:hover, [aria-current]) {
+                background: #07549f;
+                box-shadow: inset 0 0 5px #00366e66;
+                color: white;
+            }
+            body:has(> #zhihu-classic-nav) #toggle-header-btn {
+                top: 7px;
+                right: calc((100% - var(--zhihu-reading-width)) / 2);
+                width: 76px;
+                height: 30px;
+                gap: 5px;
+                font-size: 13px;
+                color: white;
+                background: linear-gradient(#147ee5, #0666c5);
+                border: 1px solid #04549f;
+                border-radius: 3px;
+                box-shadow: inset 0 1px #ffffff38, 0 1px #ffffff1a;
+                opacity: 1;
+            }
+            body:has(> #zhihu-classic-nav) #toggle-header-btn:is(:hover, [aria-expanded="true"]) {
+                background: #07549f;
+            }
+            body:has(> #zhihu-classic-nav) #toggle-header-btn svg {
+                width: 16px;
+                height: 16px !important;
+            }
+            body:has(> #zhihu-classic-nav) #toggle-header-btn::after { content: "搜索"; }
+            body:has(> #zhihu-classic-nav) #toggle-header-btn[aria-expanded="true"]::after { content: "收起"; }
+            html[data-zhihu-comments-open] #zhihu-classic-nav { display: none; }
+            /* 新版固定外层，旧版固定 Header。搜索打开时放在蓝条下方。 */
+            body:has(> #zhihu-classic-nav) #root > div > div:has(> .LeanAppHeaderBar),
+            body:has(> #zhihu-classic-nav) header.AppHeader {
+                top: 44px !important;
+            }
+            body:has(> #zhihu-classic-nav) header[data-zhihu-header-search-path] {
+                padding-inline: 16px !important;
+            }
+            #root .Card, #root .QuestionHeader {
+                border-radius: 0 !important;
+                box-shadow: none !important;
+            }
+            #root .Topstory .TopstoryItem {
+                padding: 14px 18px !important;
+                margin: 0 !important;
+                border-bottom: 1px solid #e2e6e9 !important;
+            }
+            #root .TopstoryItem--advertCard { display: none !important; }
+            #root .List-item + .List-item {
+                border-top: 1px solid #e2e6e9 !important;
+                padding-top: 14px !important;
+            }
+            #root .ContentItem-title, #root .HotItem-title {
+                font-size: 15px !important;
+                line-height: 1.55 !important;
+                font-weight: bold !important;
+                margin: 0 0 4px !important;
+            }
+            #root .QuestionHeader-title { font-size: 19px !important; line-height: 1.5 !important; }
+            #root :is(.ContentItem-title, .HotItem-title, .QuestionHeader-title, .ContentItem-title a,
+                .RichText a, .ContentItem-expandButton) {
+                color: #225599 !important;
+            }
+            #root :is(.ContentItem-title a, .RichText a, .ContentItem-expandButton):hover {
+                text-decoration: underline !important;
+            }
+            #root :is(.RichContent-inner, .RichText, .QuestionRichText) {
+                font: 14px/1.75 Arial, "PingFang SC", "Microsoft YaHei", sans-serif !important;
+                color: #333 !important;
+            }
+            #root .Topstory .RichContent-inner { margin: 0 0 7px !important; }
+            #root .RichContent-inner p { margin: 0 0 .8em; }
+            #root .SearchBar-input { border-radius: 3px !important; }
+            #root :is(.ContentItem-time, .ContentItem-actions button, .ContentItem-expandButton) {
+                font-size: 13px !important;
+            }
+            #root :is(.ContentItem-actions, .RichContent-actions) :is(.VoteButton, .ContentItem-rightButton:not(.ContentItem-expandButton)) {
+                height: 26px !important;
+                line-height: 24px !important;
+                border-radius: 3px !important;
+                padding: 0 7px !important;
+            }
+            #root :is(.ContentItem-actions, .RichContent-actions) .VoteButton:not(.is-active):not([aria-pressed="true"]) {
+                color: #557fa6 !important;
+                background: #eff6fa !important;
+            }
+        }
     `;
 
     // 2. 强力修改 Header 显示属性
     function applyHeaderDisplay() {
+        syncClassicNav();
         document.documentElement.toggleAttribute('data-zhihu-header-visible', !isHeaderHidden);
         btn.setAttribute('aria-expanded', String(!isHeaderHidden));
         btn.setAttribute('aria-label', isHeaderHidden ? '打开搜索' : '收起搜索');
@@ -980,6 +1122,26 @@ padding-bottom:0!important;
         }
     }
 
+    // 退场动画可能只改样式，或者在后台移除评论正文后留下外壳。
+    function syncCommentLock() {
+        let open = false;
+        for (const overlay of document.querySelectorAll('[data-zhihu-comment-overlay]')) {
+            const content = overlay.querySelector('.Modal-content');
+            if (!content) {
+                overlay.removeAttribute('data-zhihu-comment-overlay');
+                overlay.removeAttribute('data-zhihu-comment-inactive');
+                continue;
+            }
+            const style = getComputedStyle(overlay);
+            const inactive = !!overlay.closest('[hidden], [inert], [aria-hidden="true"]')
+                || style.visibility === 'hidden' || style.opacity === '0'
+                || !content.getClientRects().length;
+            overlay.toggleAttribute('data-zhihu-comment-inactive', inactive);
+            if (!inactive) open = true;
+        }
+        document.documentElement.toggleAttribute('data-zhihu-comments-open', open);
+    }
+
     // 评论弹层外壳使用动态 hash；从稳定的评论正文和 Modal-content 定位。
     function fullscreenComments() {
         for (const content of document.querySelectorAll('.Modal-content')) {
@@ -1023,9 +1185,12 @@ padding-bottom:0!important;
                 if (!close.getAttribute('aria-label')) close.setAttribute('aria-label', '关闭评论');
             }
         }
-        const open = [...document.querySelectorAll('[data-zhihu-comment-overlay]')]
-            .some(el => el.getBoundingClientRect().height > 0 && getComputedStyle(el).visibility !== 'hidden');
-        document.documentElement.toggleAttribute('data-zhihu-comments-open', open);
+        syncCommentLock();
+    }
+    for (const event of ['transitionend', 'animationend']) {
+        document.addEventListener(event, e => {
+            if (e.target.matches?.('[data-zhihu-comment-overlay], [data-zhihu-comment-shell]')) syncCommentLock();
+        });
     }
 
     // 新版搜索侧栏只有 hash class；以稳定的热搜卡片定位其直接布局列。
@@ -1081,6 +1246,8 @@ padding-bottom:0!important;
     // 3b. 修复无法用稳定选择器命中的 CSS-in-JS 定宽容器。
     const fixOverflowingContainers = () => {
         hideSearchSidebar();
+        // WebKit 首次应用 viewport 可能晚于 document-start，以实际修复时的宽度为准。
+        if (!overflowStyles.size) layoutWidth = document.documentElement.clientWidth;
         const boundsFor = layoutBounds();
         const toFix = [];
         // 只看块级/弹性容器（忽略 inline/span/button 等内联元素，它们 follow 父宽度）
@@ -1140,7 +1307,12 @@ padding-bottom:0!important;
             fixOverflowingContainers();
         }, delay);
     };
-    window.addEventListener('resize', () => {
+    // Safari 工具栏收放也会触发 resize，只有列宽变化时才撤销先前的修复。
+    let layoutWidth = document.documentElement.clientWidth;
+    function checkLayoutWidth() {
+        const width = document.documentElement.clientWidth;
+        if (!width || layoutWidth === width) return;
+        layoutWidth = width;
         for (const [el, properties] of overflowStyles) {
             if (!el.isConnected) continue;
             for (const {name, value, priority} of properties) {
@@ -1150,7 +1322,8 @@ padding-bottom:0!important;
         }
         overflowStyles.clear();
         scheduleOverflowFix();
-    });
+    }
+    window.addEventListener('resize', checkLayoutWidth);
 
     // 3c. 强制 viewport meta：让布局视口 = 设备宽度，配合 CSS 的 width:100%
     //    （SPA 切换或桌面版模板可能没有/替换此 meta，需要持续兜底）
@@ -1198,7 +1371,33 @@ padding-bottom:0!important;
         scheduleOverflowFix();
     };
 
-    // 4. 创建按钮
+    // 4. 导航独立于 React 挂载点，沿用原来的搜索按钮和诊断手势。
+    const classicScreen = window.matchMedia('(min-width: 769px) and (hover: hover) and (pointer: fine)');
+    const classicNav = document.createElement('nav');
+    classicNav.id = 'zhihu-classic-nav';
+    classicNav.setAttribute('aria-label', '知乎导航');
+    classicNav.innerHTML = '<a href="https://www.zhihu.com/">知乎</a>'
+        + '<a href="https://www.zhihu.com/">首页</a>'
+        + '<a href="https://www.zhihu.com/explore">发现</a>'
+        + '<a href="https://www.zhihu.com/hot">热榜</a>';
+    function syncClassicNav() {
+        if (!classicScreen.matches || !document.querySelector('#root main, #root .Topstory, #root .QuestionHeader, #root .ProfileMain')
+            || document.querySelector('.SignFlowHomepage')) {
+            classicNav.remove();
+            return;
+        }
+        if (!classicNav.isConnected) {
+            document.getElementById(classicNav.id)?.remove();
+            document.body.appendChild(classicNav);
+        }
+        for (const link of classicNav.querySelectorAll('a:not(:first-child)')) {
+            if (link.pathname === location.pathname) link.setAttribute('aria-current', 'page');
+            else link.removeAttribute('aria-current');
+        }
+    }
+    classicScreen.addEventListener('change', syncClassicNav);
+
+    // 创建按钮
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.id = 'toggle-header-btn';
@@ -1279,17 +1478,28 @@ padding-bottom:0!important;
     // 初始化执行
     injectCss();
 
-    const init = () => {
-        if (!document.body.contains(btn)) {
-            document.body.appendChild(btn);
+    function maintainPage() {
+        if (!document.body) return;
+        if (!document.getElementById('custom-layout-css')) injectCss();
+        else enforceViewport();
+        for (const button of [btn, collapseBtn]) {
+            if (document.body.contains(button)) continue;
+            // 页面快照可能只恢复了 DOM 副本，重新挂上带原监听器的按钮。
+            document.getElementById(button.id)?.remove();
+            document.body.appendChild(button);
         }
-        if (!document.body.contains(collapseBtn)) document.body.appendChild(collapseBtn);
-        enforceViewport();
         applyHeaderDisplay();
         hideCommentComposers();
         fullscreenComments();
-        stabilizeAnswerLayout();
+        updateFloatingCollapse();
+        for (const el of overflowStyles.keys()) {
+            if (!el.isConnected) overflowStyles.delete(el);
+        }
         scheduleOverflowFix();
+    }
+    const init = () => {
+        stabilizeAnswerLayout();
+        maintainPage();
     };
 
     if (document.readyState === 'loading') {
@@ -1369,7 +1579,7 @@ padding-bottom:0!important;
         // ── 诊断数据 ──
         const data = {
             timestamp: new Date().toISOString(),
-            version: '1.37',
+            version: '1.38',
             url: location.href,
             pathname: location.pathname,
             hasRoot: !!document.getElementById('root'),
@@ -1548,8 +1758,40 @@ padding-bottom:0!important;
     window.__diagnoseOverflow = showDiagnosticPanel;
 
     // 6. MutationObserver + 防抖（解决 SPA 跳转）
-    let debounceTimer;
+    let debounceTimer, suspended = false;
+    // Safari 切到后台或进入后退缓存时，未执行的动画帧和定时器不能继续占用调度标记。
+    function suspendPage() {
+        suspended = true;
+        clearTimeout(debounceTimer);
+        clearTimeout(overflowTimer);
+        clearTimeout(clickTimer);
+        if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame);
+        debounceTimer = overflowTimer = clickTimer = scrollFrame = undefined;
+    }
+    function resumePage() {
+        if (document.hidden || !document.body) return;
+        suspended = false;
+        lastScrollY = window.scrollY;
+        scrollingUp = suppressCollapse = false;
+        checkLayoutWidth();
+        init();
+    }
+    window.addEventListener('pagehide', suspendPage);
+    window.addEventListener('pageshow', event => {
+        if (event.persisted || suspended) resumePage();
+    });
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) suspendPage();
+        else resumePage();
+    });
+    function resumeIfSuspended() {
+        if (suspended) resumePage();
+    }
+    window.addEventListener('focus', resumeIfSuspended);
+    window.addEventListener('pointerdown', resumeIfSuspended, {capture: true, passive: true});
+
     const observer = new MutationObserver((records) => {
+        if (suspended) return;
         // 答案先约束，再等待防抖维护，避免已显示的正文延迟换行。
         if (records.some(record => [...record.addedNodes].some(node => node.nodeType === 1))) {
             stabilizeAnswerLayout();
@@ -1565,27 +1807,11 @@ padding-bottom:0!important;
         if (!relevant || debounceTimer) return;
         debounceTimer = setTimeout(() => {
             debounceTimer = undefined;
-            applyHeaderDisplay();
-            hideCommentComposers();
-            fullscreenComments();
-            updateFloatingCollapse();
-            enforceViewport();
-            scheduleOverflowFix();
-            // 丢弃 SPA 已移除节点的引用。
-            for (const el of overflowStyles.keys()) {
-                if (!el.isConnected) overflowStyles.delete(el);
-            }
-            if (!document.getElementById('custom-layout-css')) {
-                injectCss();
-            }
-            if (document.body && !document.body.contains(btn)) {
-                document.body.appendChild(btn);
-            }
-            if (document.body && !document.body.contains(collapseBtn)) document.body.appendChild(collapseBtn);
+            maintainPage();
         }, 100);
     });
 
-    observer.observe(document.documentElement, {
+    observer.observe(document, {
         childList: true,
         subtree: true,
     });

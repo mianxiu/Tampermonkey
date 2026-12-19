@@ -125,16 +125,7 @@ async function createBrowser(video = false, resolution = RESOLUTIONS[0]) {
   const context = await browser.newContext(opts);
   await context.addInitScript(STEALTH_SCRIPT);
   const { full } = readUserscript();
-  await context.addInitScript({ content: `(() => {
-    const run = () => { ${full}\n };
-    if (document.documentElement) run();
-    else {
-      const observer = new MutationObserver(() => {
-        if (document.documentElement) { observer.disconnect(); run(); }
-      });
-      observer.observe(document, { childList: true });
-    }
-  })();` });
+  await context.addInitScript({ content: full });
   const saved = loadCookies();
   if (saved && !fs.existsSync(AUTH_FILE)) await context.addCookies(saved);
   return { browser, context };

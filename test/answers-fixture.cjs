@@ -1,0 +1,90 @@
+// 离线页面只使用自造文字。模拟两次导航、异步列表、固定宽度包装层与原生展开/收起。
+const profile = '/people/test-author';
+const detail = '/question/123/answer/456';
+const api = '/api/v4/members/test-author/answers';
+const card = `
+  <div class="css-generated" style="width:1032px; min-width:1000px; margin-right:-630px">
+    <article class="ContentItem AnswerItem">
+      <h2 class="ContentItem-title"><a href="${detail}">测试长回答的排版和跳转</a></h2>
+      <div class="RichContent is-collapsed">
+        <div class="RichContent-inner RichText">
+          <p>${'这段文字用于检查窄屏下答案能否自动换行。'.repeat(90)}</p>
+          <pre>${'x'.repeat(150)}</pre>
+          <table><tbody><tr><td style="min-width:900px">宽表格</td></tr></tbody></table>
+        </div>
+        <button class="ContentItem-expandButton">阅读全文</button>
+        <div class="ContentItem-actions RichContent-actions">
+          <button class="VoteButton">赞同 12345</button>
+          <button class="ContentItem-action">1234 条评论</button>
+          <button class="ContentItem-rightButton">收起</button>
+        </div>
+      </div>
+    </article>
+  </div>`;
+const base = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=1175">
+  <style>
+    .ContentItem-actions { display:flex; position:fixed; bottom:0 }
+    .is-collapsed .ContentItem-actions .ContentItem-rightButton,
+    .RichContent:not(.is-collapsed) .ContentItem-expandButton {display:none}
+    .List-item {min-width:0}
+  </style>
+  <script>
+    new MutationObserver((records, observer) => {
+      const article = document.querySelector('.AnswerItem');
+      if (!article) return;
+      observer.disconnect();
+      requestAnimationFrame(() => { window.firstRight = article.getBoundingClientRect().right; });
+    }).observe(document, {childList:true, subtree:true});
+    document.addEventListener('click', e => {
+      const content = e.target.closest('.RichContent');
+      if (e.target.matches('.ContentItem-expandButton')) content.classList.remove('is-collapsed');
+      if (e.target.matches('.ContentItem-rightButton')) content.classList.add('is-collapsed');
+    });
+  </script>`;
+
+async function install(context, scenario) {
+  await context.route('**/*', async route => {
+    const req = route.request();
+    const { origin, pathname } = new URL(req.url());
+    if (origin !== 'https://www.zhihu.com' || req.method() !== 'GET') return route.abort();
+    if (pathname === api) {
+      if (scenario === 'list403') return route.fulfill({status:403, json:{error:{code:10003}}});
+      return route.fulfill({json:{data:scenario === 'empty' ? [] : [456]}});
+    }
+    const html = body => route.fulfill({contentType:'text/html; charset=utf-8', body:base + body});
+    if (pathname === profile || pathname === profile + '/answers') {
+      return html(`
+        <div id="root"><div><main class="App-main"><div class="Card ProfileMain">
+          <ul class="ProfileMain-tabs"><li><a href="${profile}/answers">回答</a></li></ul>
+          <section class="List ProfileActivities">动态</section>
+        </div></main></div></div>
+        <script>
+          const tab = document.querySelector('.ProfileMain-tabs a');
+          async function showList() {
+            const list = document.querySelector('section');
+            list.className = 'List Profile-answers';
+            list.innerHTML = '<h2>他的回答</h2>';
+            const r = await fetch('${api}');
+            if (!r.ok) { list.append('系统繁忙，请稍后再试'); return; }
+            if (!(await r.json()).data.length) { list.append('还没有回答'); return; }
+            list.insertAdjacentHTML('beforeend', ${JSON.stringify(('<div class="List-item">'+card+'</div>').repeat(2))});
+          }
+          tab.onclick = e => { e.preventDefault(); history.pushState(null, '', tab.href); showList(); };
+          if (location.pathname.endsWith('/answers')) showList();
+        </script>`);
+    }
+    if (pathname === detail) {
+      if (scenario === 'detail403') return route.fulfill({status:403, json:{error:{code:40362}}});
+      if (scenario === 'shell') return html('<div class="QuestionHeader">只有问题标题</div>');
+      return html(`<div id="root"><div><main class="App-main">
+        <div class="QuestionHeader">问题标题</div>
+        <div class="Question-main"><div class="Question-mainColumn"><div class="List">
+          ${card.replace('RichContent is-collapsed','RichContent')}
+        </div></div></div>
+      </main></div></div>`);
+    }
+    return route.abort();
+  });
+}
+
+module.exports = {install, profile, detail};

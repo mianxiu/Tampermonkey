@@ -42,8 +42,9 @@ const readingWidth = 540;
     });
     await startup.waitForFunction(() => [...document.querySelectorAll('meta[name=viewport]')]
       .every(meta => meta.content.includes('width=device-width')), null, {timeout:2000});
-    for (const width of [393, 320, 768]) {
+    for (const width of [393, 320, 768, 1024]) {
       await startup.setViewportSize({width,height:852});
+      assert.equal(await startup.locator('#zhihu-classic-nav').isVisible(), false);
       const input = await startup.locator('.SignFlow-accountInputContainer').boundingBox();
       const qr = await startup.locator('.signQr-leftContainer').boundingBox();
       assert(input.width >= 150 && input.x + input.width <= width, 'Phone field must remain usable');
@@ -52,6 +53,7 @@ const readingWidth = 540;
     }
     await startup.setViewportSize({width:393,height:852});
     await startup.evaluate(() => {
+      history.replaceState(null, '', '/');
       document.body.innerHTML = `
         <div id="root"><div>
           <div style="position:fixed;width:100%;top:0"><header class="LeanAppHeaderBar" role="banner" style="position:relative">
@@ -79,7 +81,8 @@ const readingWidth = 540;
     await startup.waitForSelector('.SearchBar input:visible');
     const field = await startup.locator('.SearchBar input').boundingBox();
     assert(field.y >= 0 && field.width > 220 && field.x + field.width <= 340, 'Search field must fit the visible header');
-    for (const width of [393, 375, readingWidth - 1, readingWidth, readingWidth + 1, 768, 1024, 1920]) {
+    const nav = startup.locator('#zhihu-classic-nav');
+    for (const width of [393, 375, readingWidth - 1, readingWidth, readingWidth + 1, 768, 769, 1024, 1920]) {
       await startup.setViewportSize({width,height:852});
       if (width === 1920) await startup.waitForTimeout(500); // 包括延迟溢出扫描
       const viewport = await startup.evaluate(() => document.documentElement.clientWidth);
@@ -93,10 +96,20 @@ const readingWidth = 540;
       const input = await startup.locator('.SearchBar input').boundingBox();
       assert(input.y >= 0 && input.x >= edge && input.x + input.width <= edge + column);
       const title = await startup.locator('.ContentItem-title').boundingBox();
+      assert.equal(await nav.isVisible(), width > 768);
+      if (width > 768) {
+        const topBar = await nav.boundingBox();
+        const toggle = await startup.locator('#toggle-header-btn').boundingBox();
+        assert(input.y >= topBar.y + topBar.height && title.y >= topBar.height);
+        assert.equal(toggle.x + toggle.width, edge + column);
+        assert.equal(await nav.locator('[aria-current]').innerText(), '首页');
+        assert.equal(await startup.locator('.ContentItem-title').evaluate(el => getComputedStyle(el).color), 'rgb(34, 85, 153)');
+      }
       assert(title.width >= column - 48 && title.x >= edge && title.x + title.width <= edge + column,
         'Search results must fill the reading column');
     }
     await startup.evaluate(() => {
+      history.pushState(null, '', '/hot');
       document.querySelector('.App-main').innerHTML = `
         <div style="width:1000px">
           <div style="width:1000px"><div class="Card">
@@ -117,6 +130,8 @@ const readingWidth = 540;
           </div></div>
         </div>`;
     });
+    await nav.locator('a[aria-current][href="https://www.zhihu.com/hot"]').waitFor({timeout:2000});
+    assert.equal(await nav.count(), 1);
     for (const width of [320, 393, 768]) {
       await startup.setViewportSize({width,height:852});
       const box = selector => startup.locator(selector).boundingBox();
@@ -144,6 +159,7 @@ const readingWidth = 540;
         </div><button>关闭</button></div></div>`;
     });
     await startup.waitForSelector('[data-zhihu-comment-shell]');
+    assert.equal(await nav.isVisible(), false);
     assert.equal(await startup.locator('.GlobalSideBar').isVisible(), false);
     for (const selector of ['.Topstory-mainColumn', '.CommentContent']) {
       const box = await startup.locator(selector).boundingBox();

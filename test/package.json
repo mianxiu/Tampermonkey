@@ -4,7 +4,10 @@
   "private": true,
   "description": "Playwright test environment for Zhihu userscript",
   "scripts": {
-    "test": "node zhihu-test.js"
+    "test": "node zhihu-test.js",
+    "test:answers": "node profile-answers.cjs",
+    "test:answers:components": "node profile-answers.cjs --components",
+    "test:answers:live": "node profile-answers.cjs --live"
   },
   "dependencies": {
     "playwright": "^1.52.0"
