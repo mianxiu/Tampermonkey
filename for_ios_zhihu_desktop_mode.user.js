@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎全站自适应
 // @namespace    http://tampermonkey.net/
-// @version      1.41
-// @description  知乎桌面版保留原生顶栏和搜索，隐藏侧栏与搜索分类，640px 居中阅读，手机自适应屏宽。
+// @version      1.42
+// @description  知乎桌面版保留原生顶栏和搜索，隐藏侧栏与搜索分类，正文最大宽度 720px，手机自适应屏宽。
 // @author       mianxiu
 // @homepageURL  https://github.com/mianxiu/Tampermonkey
 // @match        *://*.zhihu.com/*
@@ -159,22 +159,26 @@
         {
             display: flex !important;
         }
-.QuestionRichText.QuestionRichText--expandable,
-.QuestionHeader-title,
-.QuestionHeader-topics,
-.LabelContainer-wrapper{
-padding-left:20px;
-}
+        @media not all and ${desktopQuery} {
+            .QuestionRichText.QuestionRichText--expandable,
+            .QuestionRichText--expandable.QuestionRichText--collapsed,
+            .QuestionHeader-title,
+            .QuestionHeader-topics,
+            .LabelContainer-wrapper {
+                padding-left: 20px;
+            }
+            .QuestionHeader-main {
+                padding-right: 20px;
+                padding-left: 0 !important;
+            }
+            .AnswerItem-authorInfo { padding: 10px 0; }
+        }
         .Question-main{
         padding:0!important;
         }
         .QuestionHeader-footer-main{
         flex-direction: row;
         min-width:100%!important;
-        }
-        .QuestionHeader-main{
-        padding-right:20px;
-        padding-left:0px!important;
         }
         .QuestionHeader{
         min-width:100%!important;
@@ -192,7 +196,6 @@ padding-left:20px;
         }
         .QuestionRichText--expandable.QuestionRichText--collapsed{
         max-height:100%!important;
-        padding-left:20px;
         }
 
         /* 登录页的扫码栏和表单在窄屏改为上下排列，保留两种登录方式。 */
@@ -825,9 +828,6 @@ padding-bottom:0!important;
             overflow: hidden !important; /* 防止内容溢出 */
 
         }
-        .AnswerItem-authorInfo{
-        padding:10px 0px;
-        }
 
         .AuthorInfo-badge {
             display: inline-flex !important;
@@ -933,6 +933,8 @@ padding-bottom:0!important;
 
         /* PC 沿用知乎原生顶栏，正文单独居中，不让两侧栏或分类栏占位。 */
         @media ${desktopQuery} {
+            /* 窄窗口左右各留 64px，右侧可放下浮动收起按钮。 */
+            :root { --zhihu-reading-width: min(720px, 100% - 128px); }
             html { scroll-padding-top: 68px; }
             #toggle-header-btn { display: none; }
             #root > div > div:has(> .LeanAppHeaderBar),
@@ -943,11 +945,19 @@ padding-bottom:0!important;
                 max-width: none !important;
             }
             #root .TopstoryItem--advertCard { display: none !important; }
-            #root .SearchMain .List { padding-inline: 0 !important; }
-            #root .SearchMain .SearchResult-Card,
-            #root .SearchMain .List-item {
+            /* 正文不重复缩进，列表间距只留在每条内容的外层。 */
+            #root :is(.QuestionHeader-content, .QuestionHeader-main, .QuestionHeader-title,
+                .QuestionHeader-topics, .QuestionRichText, .QuestionHeader .LabelContainer-wrapper,
+                .ContentItem, .ContentItem-title, .RichContent, .ContentItem-actions) {
                 padding-inline: 0 !important;
-                box-shadow: none !important;
+            }
+            #root :is(.SearchMain, .Question-mainColumn, .ProfileMain) .List,
+            #root .SearchMain .SearchResult-Card {
+                padding: 0 !important;
+            }
+            #root .TopstoryItem,
+            #root :is(.SearchMain, .Question-mainColumn, .ProfileMain) .List-item {
+                padding: 12px 0 !important;
             }
             /* 仅搜索结果页去掉中间的分类。保留站点自身的标志链接、输入框和提交按钮。 */
             html[data-zhihu-search-page] header :is([role="tablist"], nav):not([data-zhihu-header-search-path], [data-zhihu-logo-path]),
@@ -1182,7 +1192,7 @@ padding-bottom:0!important;
         const root = document.getElementById('root');
         const column = root?.getBoundingClientRect();
         if (!column?.width || column.width >= width) return () => viewport;
-        // PC 顶栏固定在视口两端，不能被正文的 640px 限制截断。
+        // PC 顶栏固定在视口两端，不受正文列宽限制。
         const header = desktopScreen.matches && root.querySelector(headerSelector);
         return el => root.contains(el) && !(header && header.contains(el)) && !el.closest('[role="dialog"], [data-zhihu-comment-overlay]')
             ? column : viewport;
@@ -1539,7 +1549,7 @@ padding-bottom:0!important;
         // ── 诊断数据 ──
         const data = {
             timestamp: new Date().toISOString(),
-            version: '1.41',
+            version: '1.42',
             url: location.href,
             pathname: location.pathname,
             hasRoot: !!document.getElementById('root'),

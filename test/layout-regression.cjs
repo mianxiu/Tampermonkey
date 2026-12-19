@@ -2,7 +2,8 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
-const readingWidth = 640;
+const mobileWidth = 640;
+const desktopWidth = 720;
 (async () => {
   const browser = await chromium.launch({channel:'msedge',headless:true});
   const page = await browser.newPage({viewport:{width:393,height:852}});
@@ -72,7 +73,11 @@ const readingWidth = 640;
             <div style="display:flex;flex:none;width:1000px">
               <div style="flex:1;min-width:0"><main class="App-main">
                 <div class="Search-container"><div style="padding:0 40px">
-                  <div class="SearchMain"><div class="List"><h2 class="ContentItem-title">搜索结果</h2></div></div>
+                  <div class="SearchMain"><div class="List" style="padding:20px">
+                    <div class="Card SearchResult-Card"><div class="List-item">
+                      <h2 class="ContentItem-title">搜索结果</h2>
+                    </div></div>
+                  </div></div>
                 </div></div>
               </main></div>
               <aside style="flex:none;width:320px"><div class="HotSearchCard">热搜</div></aside>
@@ -85,12 +90,12 @@ const readingWidth = 640;
     const field = await startup.locator('.SearchBar input').boundingBox();
     assert(field.y >= 0 && field.width > 220 && field.x + field.width <= 340, 'Search field must fit the visible header');
     const nav = startup.locator('#zhihu-classic-nav');
-    for (const width of [393, 375, readingWidth - 1, readingWidth, readingWidth + 1, 768, 769, 1024, 1920]) {
+    for (const width of [393, 375, mobileWidth - 1, mobileWidth, mobileWidth + 1, 768, 769, 800, 848, 1024, 1920]) {
       await startup.setViewportSize({width,height:852});
       if (width > 768) await startup.locator('header a[href="/"]').waitFor({state:'visible',timeout:2000});
       if (width === 1920) await startup.waitForTimeout(500); // 包括延迟溢出扫描
       const viewport = await startup.evaluate(() => document.documentElement.clientWidth);
-      const column = Math.min(readingWidth, viewport);
+      const column = width > 768 ? Math.min(desktopWidth, viewport - 128) : Math.min(mobileWidth, viewport);
       const edge = (viewport - column) / 2;
       for (const selector of ['#root', 'div:has(> .LeanAppHeaderBar)', 'header', '.SearchMain']) {
         const box = await startup.locator(selector).boundingBox();
@@ -112,7 +117,7 @@ const readingWidth = 640;
         assert(input.x >= viewport - 350 && submit.x + submit.width === viewport - 40);
         assert.equal(await startup.locator('header input').inputValue(), 'example');
         assert.equal(await startup.locator('#toggle-header-btn').isVisible(), false);
-        assert(title.y >= 58);
+        assert(title.y >= 58 && title.width === column);
       } else {
         assert(input.x >= edge && input.x + input.width <= edge + column);
       }
@@ -160,7 +165,7 @@ const readingWidth = 640;
       const name = await box('.ProfileHeader-name');
       const bio = await box('.ProfileHeader-contentBody');
       assert(name.x >= avatar.x + avatar.width && bio.y >= avatar.y + avatar.height);
-      const column = Math.min(readingWidth, width);
+      const column = Math.min(mobileWidth, width);
       const edge = (width - column) / 2;
       assert(bio.width >= column - 32 && (await box('.List-item')).width >= column - 32);
       await startup.locator('.ProfileMain-tabs').evaluate(el => { el.scrollLeft = el.scrollWidth; });
@@ -184,8 +189,8 @@ const readingWidth = 640;
     assert.equal(await startup.locator('.GlobalSideBar').isVisible(), false);
     for (const selector of ['.Topstory-mainColumn', '.CommentContent']) {
       const box = await startup.locator(selector).boundingBox();
-      assert.equal(box.width, readingWidth);
-      assert.equal(box.x, (1440 - readingWidth) / 2);
+      assert.equal(box.width, desktopWidth);
+      assert.equal(box.x, (1440 - desktopWidth) / 2);
     }
     assert.equal((await startup.locator('[data-zhihu-comment-shell]').boundingBox()).width, 1440);
     await startup.setViewportSize({width:393,height:852});
@@ -199,7 +204,7 @@ const readingWidth = 640;
           .is-collapsed .ContentItem-rightButton,
           .RichContent:not(.is-collapsed) .ContentItem-more { display:none }
           .ContentItem-actions { display:flex }
-          .TopstoryItem { padding:20px 0 }
+          .TopstoryItem, .ContentItem, .RichContent, .ContentItem-actions { padding:20px }
         </style>
         <div id="root"><main class="Topstory">
           <div class="Card TopstoryItem"><article class="ContentItem AnswerItem"><div class="RichContent is-collapsed">
@@ -223,14 +228,17 @@ const readingWidth = 640;
       const {top,bottom,width} = item.getBoundingClientRect();
       return {top,bottom,width,padding:getComputedStyle(item).padding};
     }));
-    assert(cards.every(card => card.width === readingWidth && card.padding === '20px 0px'));
+    assert(cards.every(card => card.width === desktopWidth && card.padding === '12px 0px'));
+    assert.equal((await startup.locator('.RichContent-inner').boundingBox()).width, desktopWidth);
+    assert.equal(await startup.locator('.ContentItem-actions').evaluate(el => getComputedStyle(el).paddingLeft), '0px');
     assert.equal(cards[1].top, cards[0].bottom);
     await startup.locator('.ContentItem-more').click();
     await floating.waitFor({state:'visible',timeout:2000});
-    for (const width of [1280, 769, 1920]) {
+    for (const width of [1280, 769, 800, 848, 1920]) {
       await startup.setViewportSize({width,height:800});
       const box = await floating.boundingBox();
-      assert(box.x >= (width + readingWidth) / 2 && box.x + box.width <= width,
+      const card = await startup.locator('.TopstoryItem').first().boundingBox();
+      assert(box.x >= card.x + card.width && box.x + box.width <= width,
         'Desktop collapse must stay in the right margin at ' + width);
     }
     await startup.evaluate(() => scrollBy(0,400));
@@ -257,13 +265,13 @@ const readingWidth = 640;
     await page.setViewportSize({width:768,height:852});
     await page.waitForTimeout(600);
     state=await layout();
-    assert.equal(state.outer, readingWidth, 'Width must grow to the column limit after rotation');
+    assert.equal(state.outer, mobileWidth, 'Width must grow to the column limit after rotation');
     await page.setViewportSize({width:1920,height:852});
     await page.waitForTimeout(600);
     state=await layout();
-    assert.equal(state.outer,readingWidth, 'Repair wrappers that fit the viewport but exceed the column');
+    assert.equal(state.outer,desktopWidth, 'Repair wrappers that fit the viewport but exceed the column');
     assert.equal(state.innerMax, '');
-    assert.equal((await page.locator('#wrapper').boundingBox()).x, (1920 - readingWidth) / 2);
+    assert.equal((await page.locator('#wrapper').boundingBox()).x, (1920 - desktopWidth) / 2);
     // 移出正文后再缩放，验证原始声明能恢复，且正文外的元素不受列宽限制。
     await page.evaluate(() => document.body.appendChild(document.querySelector('#wrapper')));
     await page.setViewportSize({width:1400,height:852});
@@ -275,9 +283,11 @@ const readingWidth = 640;
     await page.evaluate(() => {
       const topics = document.createElement('div');
       topics.className = 'QuestionHeader-topics';
+      topics.style.paddingInline = '20px';
       topics.innerHTML = '<div class="Tag" data-za-detail-view-path-module="Topic">明星</div><div class="Tag" data-za-detail-view-path-module="Topic">演员</div>';
       document.getElementById('root').appendChild(topics);
     });
+    assert.equal((await page.locator('.QuestionHeader-topics .Tag').first().boundingBox()).x, (1400 - desktopWidth) / 2);
     const tags = await page.locator('.QuestionHeader-topics .Tag').evaluateAll(els=>els.map(el=>({width:el.getBoundingClientRect().width,top:el.getBoundingClientRect().top})));
     assert(tags.every(t=>t.width<100), 'Topic pills must not become full-width rows');
     assert.equal(tags[0].top,tags[1].top);
