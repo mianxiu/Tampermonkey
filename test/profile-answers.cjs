@@ -9,6 +9,9 @@ const live = process.argv.includes('--live');
 const components = process.argv.includes('--components');
 const control = process.argv.includes('--control');
 const login = process.argv.includes('--login');
+const search = process.argv.includes('--search');
+const resultsOnly = process.argv.includes('--results-only');
+const mouse = components || (search && !live);
 const author = live || components ? '/people/19-66-52-51-38' : fixture.profile;
 const fallbackDetail = live ? '/question/637033038/answer/2116181157192716530' : fixture.detail;
 const widths = [393, 320, 375, 402, 768, 1024, 393];
@@ -16,7 +19,7 @@ const report = [];
 const output = path.join(__dirname, 'screenshots', 'answers');
 const script = path.join(__dirname, '../for_ios_zhihu_desktop_mode.user.js');
 const auth = path.join(__dirname, 'auth-state.json');
-const cardList = '.ProfileMain .Profile-answers .AnswerItem';
+const cardList = search ? '.SearchMain .AnswerItem' : '.ProfileMain .Profile-answers .AnswerItem';
 const timeout = live ? 12000 : 1700;
 
 // 记录最终文档与目标接口，不落盘 Cookie、请求头、正文、账号或查询参数。
@@ -26,7 +29,8 @@ function monitor(context, result) {
     const url = new URL(response.url());
     if (url.origin !== site || response.request().method() !== 'GET') return;
     let kind;
-    if (url.pathname === '/api/v4/members/' + author.split('/')[2] + '/answers') kind = 'list';
+    if (search && (url.pathname === '/search' || url.pathname.endsWith('/search_v3'))) kind = 'list';
+    else if (url.pathname === '/api/v4/members/' + author.split('/')[2] + '/answers') kind = 'list';
     else if (response.request().resourceType() === 'document') {
       if (/^\/question\/\d+\/answer\/\d+$/.test(url.pathname)) kind = 'detail';
       else if (url.pathname === author || url.pathname === author + '/answers') kind = 'profile';
@@ -53,6 +57,7 @@ async function state(page, kind, target, result) {
   const url = new URL(page.url());
   if (url.origin !== site || /^\/(signin|login)/.test(url.pathname)) return 'LOGIN_OR_REDIRECT';
   if (url.pathname !== target) return 'WRONG_TARGET';
+  if (target === '/search' && url.searchParams.get('q') !== 'JavaScript') return 'WRONG_QUERY';
   const last = result.responses.findLast(r => r.kind === kind);
   if (last?.status >= 400) return 'HTTP_' + last.status;
   if (kind === 'list' && result.responses.findLast(r => r.kind === 'profile')?.status >= 400)
@@ -81,23 +86,41 @@ async function measure(page, selector, label, result) {
       const column = document.getElementById('root').getBoundingClientRect();
       const box = el.querySelector('.RichContent-inner').getBoundingClientRect();
       const bar = el.querySelector('.ContentItem-actions,.RichContent-actions');
-      const clipped = [...el.querySelectorAll('.ContentItem-title,.RichContent-inner p,.ContentItem-actions button')]
-        .some(node => {
+      const results = el.closest('.SearchMain');
+      const clippedNode = [...(results || el).querySelectorAll('.ContentItem-title,.RichContent-inner p,.ContentItem-actions button,.SearchItem-time')]
+        .find(node => {
           const r = node.getBoundingClientRect();
           return r.width && (r.left < column.left - 1 || r.right > column.right + 1);
         });
       return {viewport:doc.clientWidth, documentWidth:doc.scrollWidth, left:box.left, right:box.right,
-        columnWidth:column.width, contentWidth:box.width, clipped, bar:bar && getComputedStyle(bar).position};
+        columnWidth:column.width, contentWidth:box.width, clipped:!!clippedNode,
+        overflow:clippedNode && {tag:clippedNode.tagName,
+          left:clippedNode.getBoundingClientRect().left, right:clippedNode.getBoundingClientRect().right},
+        bar:bar && getComputedStyle(bar).position};
     });
     result.layouts.push({label,width,...metrics});
     const {viewport,documentWidth,left,right,contentWidth,clipped,bar} = metrics;
-    // 组件回放使用桌面鼠标，离线和真机模拟使用触屏。
-    const column = components && width > 768 ? Math.min(720, viewport - 128) : Math.min(viewport, 640);
+    const desktop = mouse && width > 768;
+    const column = desktop ? Math.min(720, viewport - 128) : Math.min(viewport, 640);
     const edge = (viewport - column) / 2;
     assert.equal(metrics.columnWidth, column, label + ' column width at ' + width);
     assert(documentWidth <= viewport + 1 && left >= edge - 1 && right <= edge + column + 1 && !clipped, label + ' clipped at ' + width);
     assert(contentWidth >= column - 80, label + ' squeezed at ' + width);
     assert.equal(bar, 'static', label + ' actions must scroll with the answer');
+    if (search && label === 'list') {
+      const back = page.locator('.App-main button').filter({hasText:/^←$/}).first();
+      if (!live || await back.count()) {
+        assert(await back.isVisible(), 'Back button must remain accessible');
+        assert(await back.evaluate((b, desktop) => {
+          const hint = b.parentElement;
+          const box = b.getBoundingClientRect();
+          const clear = desktop ? box.left >= 0 && box.right <= document.querySelector('.SearchMain').getBoundingClientRect().left
+            : getComputedStyle(hint).position === 'static';
+          return hint.hasAttribute('data-zhihu-search-back') && clear
+            && [...hint.children].every(e => e === b || !e.offsetHeight);
+        }, desktop), 'Search back hint overlaps results');
+      }
+    }
   }
 }
 
@@ -198,7 +221,7 @@ async function run(browser, scenario) {
   const result = {scenario, responses:[], layouts:[]};
   report.push(result);
   const context = await browser.newContext({
-    viewport:{width:login ? 1200 : 393,height:852}, hasTouch:true,
+    viewport:{width:login ? 1200 : 393,height:852}, hasTouch:!mouse,
     storageState:live && !login ? auth : undefined
   });
   const page = await context.newPage();
@@ -221,13 +244,23 @@ async function run(browser, scenario) {
     }
     if (!control) await context.addInitScript({path:script});
     const drain = monitor(context, result);
-    const listPath = author + '/answers';
-    await page.goto(site + author, {waitUntil:'domcontentloaded'});
-    const tab = page.locator('.ProfileMain .ProfileMain-tabs a[href$="/answers"]:visible').first();
-    await tab.waitFor();
-    assert.equal(await tab.evaluate(el => el.href), site + listPath);
-    await tab.click();
-    await page.waitForURL(site + listPath);
+    const listPath = search ? '/search' : author + '/answers';
+    if (search && live) {
+      await page.goto(site + '/', {waitUntil:'domcontentloaded'});
+      if (!control) await page.locator('#toggle-header-btn').click();
+      const input = page.locator('.SearchBar input:visible').first();
+      await input.fill('JavaScript');
+      await input.press('Enter');
+    } else if (search) {
+      await page.goto(site + '/search?type=content&q=JavaScript');
+    } else {
+      await page.goto(site + author, {waitUntil:'domcontentloaded'});
+      const tab = page.locator('.ProfileMain .ProfileMain-tabs a[href$="/answers"]:visible').first();
+      await tab.waitFor();
+      assert.equal(await tab.evaluate(el => el.href), site + listPath);
+      await tab.click();
+    }
+    await page.waitForURL(url => url.origin === site && url.pathname === listPath);
     result.list = await state(page, 'list', listPath, result);
     if (!live) await verifyPanel(page, result.list === 'READY');
     let detailPath = fallbackDetail;
@@ -237,6 +270,15 @@ async function run(browser, scenario) {
         await measure(page, cardList, 'list', result);
         result.expand = await expandAndFold(page, result);
       }
+      if (resultsOnly) {
+        assert.equal(result.expand, 'PASSED');
+        await page.goBack({waitUntil:'domcontentloaded'});
+        await page.waitForURL(site + '/');
+        await page.locator('.Topstory-mainColumn').first().waitFor();
+        result.home = 'READY';
+        console.log('PASS search results, expand, fold and back to home (detail skipped)');
+        return;
+      }
       const link = page.locator(cardList + ' .ContentItem-title a[href*="/answer/"]:visible').first();
       const url = new URL(await link.evaluate(a => a.href));
       assert(url.origin === site && /^\/question\/\d+\/answer\/\d+$/.test(url.pathname));
@@ -245,7 +287,7 @@ async function run(browser, scenario) {
       await link.click();
       detailPage = await popup || page;
       await detailPage.waitForURL(url => url.pathname === detailPath, {waitUntil:'domcontentloaded'});
-    } else if (live) {
+    } else if (live && !search) {
       result.independentDetail = true;
       await page.goto(site + detailPath, {waitUntil:'domcontentloaded'});
     }
@@ -284,17 +326,19 @@ async function run(browser, scenario) {
 
 (async () => {
   assert(!(live && components) && (live || (!control && !login)), 'Invalid test mode');
+  assert(!(search && components) && (!resultsOnly || (search && live && !control)), 'Invalid search mode');
   const browser = await chromium.launch({channel:'chrome', headless:!live});
   try {
     if (components) await checkComponents(browser);
-    else for (const scenario of live ? ['live'] : ['success','list403','empty','detail403','shell'])
+    else for (const scenario of live ? ['live'] : search ? ['success','detail403','shell'] : ['success','list403','empty','detail403','shell'])
       await run(browser, scenario);
     console.log('PASS', components ? 'components' : live ? 'live' : 'offline', control ? 'control' : 'userscript');
   } finally {
     await browser.close();
     fs.mkdirSync(output, {recursive:true});
     const name = components ? 'components' : !live ? 'offline' : control ? 'control' : login ? 'fresh' : 'live';
-    fs.writeFileSync(path.join(output, name + '.json'), JSON.stringify(report,null,2));
+    const prefix = resultsOnly ? 'results-' : search ? 'search-' : '';
+    fs.writeFileSync(path.join(output, prefix + name + '.json'), JSON.stringify(report,null,2));
   }
 })().catch(e => {
   console.error(e.name, e.message.split('\n')[0].replace(/https?:\/\/\S+/g, '[URL]'));

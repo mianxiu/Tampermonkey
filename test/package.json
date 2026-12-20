@@ -7,7 +7,10 @@
     "test": "node zhihu-test.js",
     "test:answers": "node profile-answers.cjs",
     "test:answers:components": "node profile-answers.cjs --components",
-    "test:answers:live": "node profile-answers.cjs --live"
+    "test:answers:live": "node profile-answers.cjs --live",
+    "test:search": "node profile-answers.cjs --search",
+    "test:search:live": "node profile-answers.cjs --search --live",
+    "test:results:live": "node profile-answers.cjs --search --live --results-only"
   },
   "dependencies": {
     "playwright": "^1.52.0"

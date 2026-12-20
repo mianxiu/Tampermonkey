@@ -2,8 +2,11 @@
 const profile = '/people/test-author';
 const detail = '/question/123/answer/456';
 const api = '/api/v4/members/test-author/answers';
-const card = `
-  <div class="css-generated" style="width:1032px; min-width:1000px; margin-right:-630px">
+function answerCard(search = false) {
+  const actions = `<button class="VoteButton">赞同 12345</button>
+    <button class="ContentItem-action">1234 条评论</button>`;
+  return `
+  <div ${search ? '' : 'class="css-generated" style="width:1032px; min-width:1000px; margin-right:-630px"'}>
     <article class="ContentItem AnswerItem">
       <h2 class="ContentItem-title"><a href="${detail}">测试长回答的排版和跳转</a></h2>
       <div class="RichContent is-collapsed">
@@ -14,16 +17,18 @@ const card = `
         </div>
         <button class="ContentItem-expandButton">阅读全文</button>
         <div class="ContentItem-actions RichContent-actions">
-          <button class="VoteButton">赞同 12345</button>
-          <button class="ContentItem-action">1234 条评论</button>
+          ${search ? `<div class="ContentItem-actions ContentItem-action">${actions}
+            <span class="ContentItem-action SearchItem-time">2026-12-20</span></div>` : actions}
           <button class="ContentItem-rightButton">收起</button>
         </div>
       </div>
     </article>
   </div>`;
+}
+const card = answerCard();
 const base = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=1175">
   <style>
-    .ContentItem-actions { display:flex; position:fixed; bottom:0 }
+    .ContentItem-actions { display:flex; position:fixed; bottom:0; margin-inline:-20px }
     .is-collapsed .ContentItem-actions .ContentItem-rightButton,
     .RichContent:not(.is-collapsed) .ContentItem-expandButton {display:none}
     .List-item {min-width:0}
@@ -52,6 +57,21 @@ async function install(context, scenario) {
       return route.fulfill({json:{data:scenario === 'empty' ? [] : [456]}});
     }
     const html = body => route.fulfill({contentType:'text/html; charset=utf-8', body:base + body});
+    if (pathname === '/search') {
+      return html(`<style>
+        .ContentItem-action {flex:none}
+        .ContentItem-actions {height:40px}
+        .VoteButton {width:112px}
+        button.ContentItem-action {width:94px}
+        .SearchItem-time {width:90px}
+      </style>
+      <div id="root"><div><main class="App-main">
+        <div style="position:fixed;top:40%;left:20px;width:260px"><button>←</button><div>后退提示</div></div>
+        <div><div class="Search-container"><div><div class="SearchMain"><div class="List">
+          <div class="Card SearchResult-Card"><div class="List-item">${answerCard(true)}</div></div>
+        </div></div></div></div></div>
+      </main></div></div>`);
+    }
     if (pathname === profile || pathname === profile + '/answers') {
       return html(`
         <div id="root"><div><main class="App-main"><div class="Card ProfileMain">

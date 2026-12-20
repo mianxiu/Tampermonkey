@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎全站自适应
 // @namespace    http://tampermonkey.net/
-// @version      1.42
+// @version      1.43
 // @description  知乎桌面版保留原生顶栏和搜索，隐藏侧栏与搜索分类，正文最大宽度 720px，手机自适应屏宽。
 // @author       mianxiu
 // @homepageURL  https://github.com/mianxiu/Tampermonkey
@@ -325,6 +325,22 @@
         .Search-container > [data-zhihu-search-sidebar] {
             display: none !important;
         }
+        /* 从首页搜索时，站点会把桌面返回提示固定在结果上方。保留原生返回按钮。 */
+        html[data-zhihu-search-page] [data-zhihu-search-back] {
+            width: 44px !important;
+            height: auto !important;
+            left: calc((100% - var(--zhihu-reading-width)) / 2 - 56px) !important;
+            transform: none !important;
+        }
+        html[data-zhihu-search-page] [data-zhihu-search-back] > :not(button) {
+            display: none !important;
+        }
+        @media not all and ${desktopQuery} {
+            html[data-zhihu-search-page] [data-zhihu-search-back] {
+                position: static !important;
+                margin: 8px 12px !important;
+            }
+        }
         /* 新版桌面布局将导航、空白占位和右栏移到了 App-main 外面。
            搜索页右栏固定 320px，单靠限制父元素宽度会把正文压到 0。 */
         #root > div > div:has(> aside nav) > :is(aside, div:empty),
@@ -609,6 +625,8 @@
 .ContentItem-actions,
 .RichContent-actions {
     position: static !important;
+    /* 桌面卡片已去掉内边距，同步取消原生操作栏两侧的负边距。 */
+    margin-inline: 0 !important;
     inset: auto !important;
     transform: none !important;
     width: 100% !important;
@@ -619,7 +637,8 @@
 }
         @media not all and ${desktopQuery} {
             .RichContent-actions {
-                flex-wrap: nowrap !important;
+                flex-wrap: wrap !important;
+                height: auto !important;
                 gap: 2px;
                 align-items: center !important;
                 white-space: nowrap !important;
@@ -813,6 +832,32 @@ padding-bottom:0!important;
 
         .ContentItem-action{
         margin-left:12px!important;
+        }
+
+        /* 搜索摘要和展开后的回答都可能把赞同、评论等包在第二层操作栏里。
+           给同级的收起按钮留出空间，日期和操作项在窄屏按需换行。 */
+        :is(.AnswerItem, .SearchMain) .ContentItem-actions {
+            flex-wrap: wrap !important;
+            align-items: center !important;
+            height: auto !important;
+            row-gap: 4px;
+        }
+        .ContentItem-actions > .ContentItem-actions.ContentItem-action {
+            flex: 1 1 0% !important;
+            width: auto !important;
+            margin-inline: 0 !important;
+        }
+        .SearchMain .SearchItem-time { white-space: nowrap; }
+        @media not all and ${desktopQuery} {
+            .SearchMain .ContentItem-actions .ContentItem-action {
+                margin-left: 0 !important;
+            }
+            .SearchMain .ContentItem-actions {
+                gap: 4px;
+            }
+            .SearchMain .ContentItem-actions .VoteButton {
+                padding-inline: 4px !important;
+            }
         }
 
         #root a[data-draft-type="link-card"]{
@@ -1147,8 +1192,17 @@ padding-bottom:0!important;
     }
 
     // 新版搜索侧栏只有 hash class；以稳定的热搜卡片定位其直接布局列。
-    function hideSearchSidebar() {
+    function adaptSearchLayout() {
         if (location.pathname !== '/search') return;
+        // 返回浮层与搜索容器的外层并列，类名随构建变化。仅识别独立的固定箭头。
+        const wrapper = document.querySelector('.Search-container')?.parentElement;
+        for (const sibling of wrapper?.parentElement?.children || []) {
+            if (sibling === wrapper || sibling.hasAttribute('data-zhihu-search-back')) continue;
+            const button = sibling.querySelector(':scope > button');
+            if (button?.textContent.trim() === '←' && getComputedStyle(sibling).position === 'fixed') {
+                sibling.setAttribute('data-zhihu-search-back', '');
+            }
+        }
         for (const card of document.querySelectorAll('.Search-container .HotSearchCard')) {
             let column = card;
             while (column.parentElement && !column.parentElement.matches('.Search-container')) {
@@ -1200,7 +1254,7 @@ padding-bottom:0!important;
 
     // 3b. 修复无法用稳定选择器命中的 CSS-in-JS 定宽容器。
     const fixOverflowingContainers = () => {
-        hideSearchSidebar();
+        adaptSearchLayout();
         // WebKit 首次应用 viewport 可能晚于 document-start，以实际修复时的宽度为准。
         if (!overflowStyles.size) layoutWidth = document.documentElement.clientWidth;
         const boundsFor = layoutBounds();
@@ -1382,9 +1436,10 @@ padding-bottom:0!important;
         if (desktopScreen.matches && !commentsOpen) {
             activeCollapse = desktopCollapseTarget();
         } else if (scrollingUp && !suppressCollapse && !commentsOpen
-            && (profileAnswers || location.pathname.startsWith('/question/'))) {
+            && (profileAnswers || location.pathname === '/search' || location.pathname.startsWith('/question/'))) {
             const line = window.innerHeight * 0.35;
-            const scope = profileAnswers ? document.querySelector('.ProfileMain .Profile-answers') : document;
+            const scope = profileAnswers ? document.querySelector('.ProfileMain .Profile-answers')
+                : location.pathname === '/search' ? document.querySelector('.SearchMain') : document;
             const hits = scope?.querySelectorAll('.AnswerItem .RichContent:not(.is-collapsed)') || [];
             for (const content of [...hits].slice(0, 15)) {
                 const rect = content.getBoundingClientRect();
@@ -1531,14 +1586,16 @@ padding-bottom:0!important;
         const list = /^\/people\/[^/]+\/answers\/?$/.test(location.pathname);
         const detail = /^\/question\/\d+\/answer\/\d+\/?$/.test(location.pathname);
         let answers;
-        if (list || detail) {
-            const scope = list ? document.querySelector('.ProfileMain .Profile-answers') : document;
-            const items = scope?.querySelectorAll('.AnswerItem .RichContent-inner') || [];
+        const search = location.pathname === '/search';
+        if (list || detail || search) {
+            const scope = list ? document.querySelector('.ProfileMain .Profile-answers')
+                : search ? document.querySelector('.SearchMain') : document;
+            const items = scope?.querySelectorAll(search ? '.ContentItem .RichContent-inner' : '.AnswerItem .RichContent-inner') || [];
             const visible = [...items].filter(el => el.getBoundingClientRect().height > 0
                 && (el.textContent.trim() || el.querySelector('img, video')));
             const first = visible[0]?.getBoundingClientRect();
             answers = {
-                page: list ? '回答列表' : '回答详情',
+                page: list ? '回答列表' : search ? '搜索结果' : '回答详情',
                 rendered: visible.length,
                 firstWidth: first ? Math.round(first.width) : 0,
                 status: first ? '已显示正文' : /系统繁忙|稍后再试|暂时限制本次访问/.test(scope?.innerText || '')
@@ -1549,7 +1606,7 @@ padding-bottom:0!important;
         // ── 诊断数据 ──
         const data = {
             timestamp: new Date().toISOString(),
-            version: '1.42',
+            version: '1.43',
             url: location.href,
             pathname: location.pathname,
             hasRoot: !!document.getElementById('root'),
