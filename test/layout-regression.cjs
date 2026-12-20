@@ -96,12 +96,12 @@ const desktopWidth = 720;
       if (width === 1920) await startup.waitForTimeout(500); // 包括延迟溢出扫描
       const viewport = await startup.evaluate(() => document.documentElement.clientWidth);
       const column = width > 768 ? Math.min(desktopWidth, viewport - 128) : Math.min(mobileWidth, viewport);
-      const edge = (viewport - column) / 2;
+      const edge = width > 768 ? 40 : (viewport - column) / 2;
       for (const selector of ['#root', 'div:has(> .LeanAppHeaderBar)', 'header', '.SearchMain']) {
         const box = await startup.locator(selector).boundingBox();
         const fullWidth = width > 768 && !['#root', '.SearchMain'].includes(selector);
         assert.equal(box.width, fullWidth ? viewport : column, selector + ' width at ' + width);
-        assert(Math.abs(box.x - (fullWidth ? 0 : edge)) <= 0.5, selector + ' must be centered at ' + width);
+        assert(Math.abs(box.x - (fullWidth ? 0 : edge)) <= 0.5, selector + ' left position at ' + width);
       }
       const input = await startup.locator('.SearchBar input').boundingBox();
       const title = await startup.locator('.ContentItem-title').boundingBox();
@@ -114,6 +114,7 @@ const desktopWidth = 720;
         const logo = await startup.locator('header a[href="/"]').boundingBox();
         const submit = await startup.locator('header button[type=submit]').boundingBox();
         assert(logo.x <= 40 && logo.width === 64 && logo.y >= 0);
+        assert.equal(title.x, logo.x);
         assert(input.x >= viewport - 350 && submit.x + submit.width === viewport - 40);
         assert.equal(await startup.locator('header input').inputValue(), 'example');
         assert.equal(await startup.locator('#toggle-header-btn').isVisible(), false);
@@ -190,7 +191,7 @@ const desktopWidth = 720;
     for (const selector of ['.Topstory-mainColumn', '.CommentContent']) {
       const box = await startup.locator(selector).boundingBox();
       assert.equal(box.width, desktopWidth);
-      assert.equal(box.x, (1440 - desktopWidth) / 2);
+      assert.equal(box.x, 40);
     }
     assert.equal((await startup.locator('[data-zhihu-comment-shell]').boundingBox()).width, 1440);
     await startup.setViewportSize({width:393,height:852});
@@ -274,7 +275,7 @@ const desktopWidth = 720;
       await page.setViewportSize({width,height:852});
       await page.waitForFunction(w => window.resizeFrames.at(-1)?.[0] === w, width, {timeout:2000});
       const column = width > 768 ? Math.min(desktopWidth, width - 128) : Math.min(mobileWidth, width);
-      assert.deepEqual(await page.evaluate(() => window.resizeFrames.at(-1)), [width,column,(width-column)/2]);
+      assert.deepEqual(await page.evaluate(() => window.resizeFrames.at(-1)), [width,column,width > 768 ? 40 : (width-column)/2]);
     }
     assert.deepEqual(await page.evaluate(() => {
       const wrapper = document.querySelector('#wrapper');
@@ -293,7 +294,7 @@ const desktopWidth = 720;
     state=await layout();
     assert.equal(state.outer,desktopWidth, 'Repair wrappers that fit the viewport but exceed the column');
     assert.equal(state.innerMax, '');
-    assert.equal((await page.locator('#wrapper').boundingBox()).x, (1920 - desktopWidth) / 2);
+    assert.equal((await page.locator('#wrapper').boundingBox()).x, 40);
     // 移出正文后再缩放，验证原始声明能恢复，且正文外的元素不受列宽限制。
     await page.evaluate(() => document.body.appendChild(document.querySelector('#wrapper')));
     await page.setViewportSize({width:1400,height:852});
@@ -309,7 +310,7 @@ const desktopWidth = 720;
       topics.innerHTML = '<div class="Tag" data-za-detail-view-path-module="Topic">明星</div><div class="Tag" data-za-detail-view-path-module="Topic">演员</div>';
       document.getElementById('root').appendChild(topics);
     });
-    assert.equal((await page.locator('.QuestionHeader-topics .Tag').first().boundingBox()).x, (1400 - desktopWidth) / 2);
+    assert.equal((await page.locator('.QuestionHeader-topics .Tag').first().boundingBox()).x, 40);
     const tags = await page.locator('.QuestionHeader-topics .Tag').evaluateAll(els=>els.map(el=>({width:el.getBoundingClientRect().width,top:el.getBoundingClientRect().top})));
     assert(tags.every(t=>t.width<100), 'Topic pills must not become full-width rows');
     assert.equal(tags[0].top,tags[1].top);

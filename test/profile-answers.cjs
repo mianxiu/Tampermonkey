@@ -87,13 +87,17 @@ async function measure(page, selector, label, result) {
       const box = el.querySelector('.RichContent-inner').getBoundingClientRect();
       const bar = el.querySelector('.ContentItem-actions,.RichContent-actions');
       const results = el.closest('.SearchMain');
-      const clippedNode = [...(results || el).querySelectorAll('.ContentItem-title,.RichContent-inner p,.ContentItem-actions button,.SearchItem-time')]
+      const cover = results && el.querySelector('.RichContent.is-collapsed .RichContent-cover')?.getBoundingClientRect();
+      // 只计入与摘要并排的可见封面，不把空白间隙算作正文。
+      const coverWidth = cover?.width && cover.right <= box.left + 1 && cover.top < box.bottom && cover.bottom > box.top
+        ? cover.width : 0;
+      const clippedNode = [...(results || el).querySelectorAll('.ContentItem-title,.RichContent-cover,.RichContent-inner p,.ContentItem-actions button,.SearchItem-time')]
         .find(node => {
           const r = node.getBoundingClientRect();
           return r.width && (r.left < column.left - 1 || r.right > column.right + 1);
         });
       return {viewport:doc.clientWidth, documentWidth:doc.scrollWidth, left:box.left, right:box.right,
-        columnWidth:column.width, contentWidth:box.width, clipped:!!clippedNode,
+        columnWidth:column.width, contentWidth:box.width, coverWidth, clipped:!!clippedNode,
         overflow:clippedNode && {tag:clippedNode.tagName,
           left:clippedNode.getBoundingClientRect().left, right:clippedNode.getBoundingClientRect().right},
         bar:bar && getComputedStyle(bar).position};
@@ -102,15 +106,21 @@ async function measure(page, selector, label, result) {
     const {viewport,documentWidth,left,right,contentWidth,clipped,bar} = metrics;
     const desktop = mouse && width > 768;
     const column = desktop ? Math.min(720, viewport - 128) : Math.min(viewport, 640);
-    const edge = (viewport - column) / 2;
+    const edge = desktop ? 40 : (viewport - column) / 2;
     assert.equal(metrics.columnWidth, column, label + ' column width at ' + width);
     assert(documentWidth <= viewport + 1 && left >= edge - 1 && right <= edge + column + 1 && !clipped, label + ' clipped at ' + width);
-    assert(contentWidth >= column - 80, label + ' squeezed at ' + width);
+    assert(contentWidth + metrics.coverWidth >= column - 80 && contentWidth >= column / 2,
+      label + ' squeezed at ' + width);
     assert.equal(bar, 'static', label + ' actions must scroll with the answer');
     if (!live && !components && label === 'detail') {
       const frame = await page.locator('.css-frame').boundingBox();
       assert.equal(frame.width, column);
-      assert.equal(contentWidth, column - (desktop ? 0 : 64));
+      assert.equal(contentWidth, column - (desktop ? 0 : 24));
+      for (const selector of ['h1','.QuestionRichText','.AnswerItem .RichContent-inner']) {
+        const box = await page.locator(selector).first().boundingBox();
+        assert.equal(box.x, edge + (desktop ? 0 : 12), selector + ' left at ' + width);
+        assert.equal(box.width, contentWidth, selector + ' width at ' + width);
+      }
       assert(await page.locator('.css-row > *').evaluateAll(nodes => nodes.every(node => {
         const r = node.getBoundingClientRect();
         const row = node.parentElement.getBoundingClientRect();
@@ -124,7 +134,7 @@ async function measure(page, selector, label, result) {
         assert(await back.evaluate((b, desktop) => {
           const hint = b.parentElement;
           const box = b.getBoundingClientRect();
-          const clear = desktop ? box.left >= 0 && box.right <= document.querySelector('.SearchMain').getBoundingClientRect().left
+          const clear = desktop ? box.left >= document.querySelector('.SearchMain').getBoundingClientRect().right && box.right <= innerWidth
             : getComputedStyle(hint).position === 'static';
           return hint.hasAttribute('data-zhihu-search-back') && clear
             && [...hint.children].every(e => e === b || !e.offsetHeight);

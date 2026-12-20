@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎全站自适应
 // @namespace    http://tampermonkey.net/
-// @version      1.45
-// @description  知乎桌面版保留原生顶栏和搜索，隐藏侧栏与搜索分类，正文最大宽度 720px，手机自适应屏宽。
+// @version      1.46
+// @description  知乎桌面版保留原生顶栏和搜索，正文与 Logo 左对齐，最大宽度 720px，手机实时适配屏宽。
 // @author       mianxiu
 // @homepageURL  https://github.com/mianxiu/Tampermonkey
 // @match        *://*.zhihu.com/*
@@ -50,7 +50,7 @@
         /* 登录页的扫码和表单并排时需要 733px，保留原有登录布局。 */
         #root:not(:has(.SignFlowHomepage)) {
             max-width: var(--zhihu-reading-width) !important;
-            margin-inline: auto !important;
+            margin-inline: var(--zhihu-reading-start, auto) auto !important;
         }
         /* 列表随内容增高，让文档接收滚动。保留弹窗和评论面板自己的滚动容器。 */
         @media (max-width: 768px), (pointer: coarse) {
@@ -80,15 +80,24 @@
         }
         /* 独立回答的外框原宽 944/784px，左右各有 120/40px 留白。
            框宽已等于阅读列，不能再让这些内边距挤压正文。 */
+        #root [data-zhihu-answer-layout] > div:has(> h1),
         .App-main [data-zhihu-answer-layout]:has(> div > .Question-mainColumn) {
             padding-inline: 0 !important;
         }
         @media not all and ${desktopQuery} {
+            #root [data-zhihu-answer-layout] > div:has(> h1),
             .App-main [data-zhihu-answer-layout]:has(> div > .Question-mainColumn) {
                 padding-inline: 12px !important;
             }
-            .App-main [data-zhihu-answer-layout] div:has(> .QuestionButtonGroup-invite),
-            .App-main [data-zhihu-answer-layout] div:has(> .ShareMenu):not(.ContentItem-actions, .AnswerItem *) {
+            /* 同页的回答列表沿用外框的 12px，不叠加通用 List 的 20px。
+               保留段落、引用、代码块及正文内嵌卡片本身的缩进。 */
+            #root [data-zhihu-answer-layout] > div:has(> h1) :is(h1, .QuestionRichText, .QuestionHeader-topics),
+            .App-main [data-zhihu-answer-layout]:has(> div > .Question-mainColumn)
+                .Question-mainColumn :is(.List, .List-item, .Card, .AnswerItem, .RichContent, .RichContent-inner):not(.RichContent-inner *) {
+                padding-inline: 0 !important;
+            }
+            #root [data-zhihu-answer-layout] div:has(> .QuestionButtonGroup-invite),
+            #root [data-zhihu-answer-layout] div:has(> .ShareMenu):not(.ContentItem-actions, .AnswerItem *) {
                 flex-wrap: wrap !important;
                 max-width: 100% !important;
                 height: auto !important;
@@ -346,7 +355,7 @@
         html[data-zhihu-search-page] [data-zhihu-search-back] {
             width: 44px !important;
             height: auto !important;
-            left: calc((100% - var(--zhihu-reading-width)) / 2 - 56px) !important;
+            left: calc(var(--zhihu-reading-start) + var(--zhihu-reading-width) + 12px) !important;
             transform: none !important;
         }
         html[data-zhihu-search-page] [data-zhihu-search-back] > :not(button) {
@@ -530,7 +539,7 @@
         /* 遮罩和外壳保持全屏，评论正文与页面同宽。 */
         [data-zhihu-comment-shell] > [data-zhihu-comment-fill] {
             max-width: var(--zhihu-reading-width) !important;
-            margin-inline: auto !important;
+            margin-inline: var(--zhihu-reading-start, auto) auto !important;
         }
         [data-zhihu-comment-scroll] {
             flex: 1 1 0% !important;
@@ -993,10 +1002,12 @@ padding-bottom:0!important;
         }
         #zhihu-collapse-btn[hidden] { display: none !important; }
 
-        /* PC 沿用知乎原生顶栏，正文单独居中，不让两侧栏或分类栏占位。 */
+        /* PC 沿用知乎原生顶栏，正文与 Logo 左对齐，右侧为浮动按钮留位。 */
         @media ${desktopQuery} {
-            /* 窄窗口左右各留 64px，右侧可放下浮动收起按钮。 */
-            :root { --zhihu-reading-width: min(720px, 100% - 128px); }
+            :root {
+                --zhihu-reading-start: 40px;
+                --zhihu-reading-width: min(720px, 100% - 128px);
+            }
             html { scroll-padding-top: 68px; }
             #toggle-header-btn { display: none; }
             #root > div > div:has(> .LeanAppHeaderBar),
@@ -1047,7 +1058,7 @@ padding-bottom:0!important;
             }
             /* 收起放在正文右侧留白内，原生按钮仍在回答末尾。 */
             #zhihu-collapse-btn {
-                left: min(calc(50% + var(--zhihu-reading-width) / 2 + 12px), calc(100% - 60px));
+                left: calc(var(--zhihu-reading-start) + var(--zhihu-reading-width) + 12px);
                 right: auto;
                 bottom: 18vh;
                 width: 56px;
@@ -1726,7 +1737,7 @@ padding-bottom:0!important;
         // ── 诊断数据 ──
         const data = {
             timestamp: new Date().toISOString(),
-            version: '1.45',
+            version: '1.46',
             url: location.href,
             pathname: location.pathname,
             hasRoot: !!document.getElementById('root'),

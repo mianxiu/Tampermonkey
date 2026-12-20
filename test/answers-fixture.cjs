@@ -10,6 +10,7 @@ function answerCard(search = false) {
     <article class="ContentItem AnswerItem">
       <h2 class="ContentItem-title"><a href="${detail}">测试长回答的排版和跳转</a></h2>
       <div class="RichContent is-collapsed">
+        ${search ? '<div class="RichContent-cover">封面</div>' : ''}
         <div class="RichContent-inner RichText">
           <p>${'这段文字用于检查窄屏下答案能否自动换行。'.repeat(90)}</p>
           <pre>${'x'.repeat(150)}</pre>
@@ -64,6 +65,8 @@ async function install(context, scenario) {
         .VoteButton {width:112px}
         button.ContentItem-action {width:94px}
         .SearchItem-time {width:90px}
+        .RichContent-cover {float:left; width:190px; margin-right:18px; height:105px}
+        .RichContent:not(.is-collapsed) .RichContent-cover {display:none}
       </style>
       <div id="root"><div><main class="App-main">
         <div style="position:fixed;top:40%;left:20px;width:260px"><button>←</button><div>后退提示</div></div>
@@ -98,15 +101,22 @@ async function install(context, scenario) {
       if (scenario === 'shell') return html('<div class="QuestionHeader">只有问题标题</div>');
       return html(`<div id="root"><div><main class="App-main">
         <style>
-          .css-frame {width:944px; padding:0 120px}
-          @media (max-width:768px) {.css-frame {width:784px; padding:0 40px}}
+          .css-frame {width:944px}
+          .css-frame, .css-heading {padding:0 120px}
+          @media (max-width:768px) {
+            .css-frame {width:784px}
+            .css-frame, .css-heading {padding:0 40px}
+          }
           .css-row {display:flex; height:32px}
           .css-row > * {flex:none; width:110px}
         </style>
-        <div class="css-frame"><div>
+        <div class="css-heading">
           <h1>问题标题</h1>
+          <div class="QuestionRichText QuestionRichText--expandable">问题说明</div>
           <div class="css-row"><button>写回答</button><button>关注</button><button class="QuestionButtonGroup-invite">邀请回答</button></div>
           <div class="css-row"><span>好问题</span><span>浏览</span><div class="ShareMenu">分享</div></div>
+        </div>
+        <div class="css-frame"><div>
           <div class="Question-mainColumn"><div class="List">
             ${card.replace('RichContent is-collapsed','RichContent')}
           </div></div>

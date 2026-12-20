@@ -71,11 +71,14 @@ async function replay(browser, sample, source = 'component') {
             const r = e.getBoundingClientRect();
             return r.width && (r.left < col.left - 1 || r.right > col.right + 1);
           }).map(e => e.tagName);
+        const title = root.querySelector('h1')?.getBoundingClientRect();
         resolve({width:innerWidth, column:col.width, left:col.left, clipped,
+          titleLeft:title?.left, bodyLeft:boxes[0]?.left,
           body:boxes.filter(b => b.height).map(b => b.width), scroll:document.documentElement.scrollWidth});
       })));
       const expected = width > 768 ? Math.min(720,width-128) : Math.min(width,640);
-      metrics.pass = metrics.width === width && metrics.column === expected && metrics.left === (width-expected)/2
+      metrics.pass = metrics.width === width && metrics.column === expected && metrics.left === (width > 768 ? 40 : (width-expected)/2)
+        && (metrics.titleLeft === undefined || Math.abs(metrics.titleLeft - metrics.bodyLeft) <= 1)
         && metrics.scroll <= width+1 && !metrics.clipped.length && metrics.body.length > 0
         && metrics.body.every(w => w >= expected-80);
       report.checks.push(metrics);
