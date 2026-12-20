@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const mobileWidth = 640;
 const desktopWidth = 900;
+const listWidth = 720;
 (async () => {
   const browser = await chromium.launch({channel:'msedge',headless:true});
   const page = await browser.newPage({viewport:{width:393,height:852}});
@@ -95,8 +96,8 @@ const desktopWidth = 900;
       if (width > 768) await startup.locator('header a[href="/"]').waitFor({state:'visible',timeout:2000});
       if (width === 1920) await startup.waitForTimeout(500); // 包括延迟溢出扫描
       const viewport = await startup.evaluate(() => document.documentElement.clientWidth);
-      const column = width > 768 ? Math.min(desktopWidth, viewport - 128) : Math.min(mobileWidth, viewport);
-      const edge = width > 768 ? Math.min(350, Math.max(40, viewport - 988)) : (viewport - column) / 2;
+      const column = width > 768 ? Math.min(listWidth, viewport - 128) : Math.min(mobileWidth, viewport);
+      const edge = width > 768 ? Math.min(350, Math.max(40, viewport - column - 88)) : (viewport - column) / 2;
       for (const selector of ['#root', 'div:has(> .LeanAppHeaderBar)', 'header', '.SearchMain']) {
         const box = await startup.locator(selector).boundingBox();
         const fullWidth = width > 768 && !['#root', '.SearchMain'].includes(selector);
@@ -175,6 +176,7 @@ const desktopWidth = 900;
     }
     await startup.setViewportSize({width:1440,height:852});
     await startup.evaluate(() => {
+      history.pushState(null, '', '/follow');
       document.body.innerHTML = `
         <div id="root" style="min-width:1175px"><div><main class="App-main">
           <div class="Topstory-container"><div class="Topstory-mainColumn">首页</div>
@@ -190,7 +192,7 @@ const desktopWidth = 900;
     assert.equal(await startup.locator('.GlobalSideBar').isVisible(), false);
     for (const selector of ['.Topstory-mainColumn', '.CommentContent']) {
       const box = await startup.locator(selector).boundingBox();
-      assert.equal(box.width, desktopWidth);
+      assert.equal(box.width, listWidth);
       assert.equal(box.x, 350);
     }
     assert.equal((await startup.locator('[data-zhihu-comment-shell]').boundingBox()).width, 1440);
@@ -229,8 +231,8 @@ const desktopWidth = 900;
       const {top,bottom,width} = item.getBoundingClientRect();
       return {top,bottom,width,padding:getComputedStyle(item).padding};
     }));
-    assert(cards.every(card => card.width === desktopWidth && card.padding === '12px 0px'));
-    assert.equal((await startup.locator('.RichContent-inner').boundingBox()).width, desktopWidth);
+    assert(cards.every(card => card.width === listWidth && card.padding === '12px 0px'));
+    assert.equal((await startup.locator('.RichContent-inner').boundingBox()).width, listWidth);
     assert.equal(await startup.locator('.ContentItem-actions').evaluate(el => getComputedStyle(el).paddingLeft), '0px');
     assert.equal(cards[1].top, cards[0].bottom);
     await startup.locator('.ContentItem-more').click();
@@ -239,6 +241,7 @@ const desktopWidth = 900;
       await startup.setViewportSize({width,height:800});
       const box = await floating.boundingBox();
       const card = await startup.locator('.TopstoryItem').first().boundingBox();
+      assert.equal(card.width, Math.min(listWidth,width-128));
       assert(box.x >= card.x + card.width && box.x + box.width <= width,
         'Desktop collapse must stay in the right margin at ' + width);
     }
