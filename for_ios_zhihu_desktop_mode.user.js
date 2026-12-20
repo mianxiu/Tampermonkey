@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎全站自适应
 // @namespace    http://tampermonkey.net/
-// @version      1.50
+// @version      1.51
 // @description  知乎桌面版保留原生顶栏和搜索，宽屏正文最大 900px，左侧固定当前回答目录，手机实时适配屏宽。
 // @author       mianxiu
 // @homepageURL  https://github.com/mianxiu/Tampermonkey
@@ -114,6 +114,24 @@
         img, svg, video, iframe, canvas, figure {
             max-width: 100% !important;
             height: auto !important;
+        }
+
+        /* 想法单图原本用 100% 底部内边距占一个正方形。让横图撑起实际高度，
+           竖图最多占原来的一格，保留多图网格和原生看图入口。 */
+        #root .PinItem .RichText > div > div:only-child > div:has(> div > img.Image-Preview) {
+            container-type: inline-size;
+            height: auto !important;
+            padding-bottom: 0 !important;
+        }
+        #root .PinItem .RichText > div > div:only-child > div > div:has(> img.Image-Preview) {
+            position: relative !important;
+            inset: auto !important;
+            height: auto !important;
+        }
+        #root .PinItem .RichText > div > div:only-child > div > div > img.Image-Preview {
+            display: block;
+            max-height: 100cqi;
+            object-fit: contain;
         }
 
         @media not all and ${desktopQuery} {
@@ -1918,7 +1936,7 @@ padding-bottom:0!important;
         // ── 诊断数据 ──
         const data = {
             timestamp: new Date().toISOString(),
-            version: '1.50',
+            version: '1.51',
             url: location.href,
             pathname: location.pathname,
             hasRoot: !!document.getElementById('root'),

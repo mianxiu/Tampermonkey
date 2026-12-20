@@ -4,6 +4,7 @@
 
 | 命令 | 检查范围 | 通过条件 |
 | --- | --- | --- |
+| `node test/pin-preview.cjs` 和 `node test/pin-preview.cjs --webkit` | 关注流想法单图、多图和窗口缩放 | 横图保持原比例，图片与日期相隔约 12px，竖图不超过一格，多图仍并排 |
 | `node test/expand-wheel.cjs` | PC 首页、搜索、问题及个人主页展开后立即滚动 | 第一次滚轮直接移动文档，body 不消耗滚动，弹窗仍可锁定背景 |
 | `node test/answer-toc.cjs` | 问题页连续回答、章节定位、配图和窗口缩放 | 宽屏目录固定在正文左侧并随回答切换，窄屏默认收起。正文保持 900px 上限，配图最大 640px、72vh，小图不放大 |
 | `node test/mobile-resume.cjs` 和 `node test/mobile-resume.cjs --webkit` | 后台恢复、非缓存 pageshow、样式禁用或清空、按钮快照、主脚本重复及延迟执行 | 页面恢复后样式与按钮生效且只有一份，无需刷新。离线测试模拟生命周期事件，无法验证 iOS 扩展实际调度 |
