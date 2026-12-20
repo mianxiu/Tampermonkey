@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎全站自适应
 // @namespace    http://tampermonkey.net/
-// @version      1.47
-// @description  知乎桌面版保留原生顶栏和搜索，宽屏正文左边距 350px，最大宽度 720px，手机实时适配屏宽。
+// @version      1.48
+// @description  知乎桌面版保留原生顶栏和搜索，宽屏正文最大 900px，左侧固定当前回答目录，手机实时适配屏宽。
 // @author       mianxiu
 // @homepageURL  https://github.com/mianxiu/Tampermonkey
 // @match        *://*.zhihu.com/*
@@ -1002,11 +1002,57 @@ padding-bottom:0!important;
         }
         #zhihu-collapse-btn[hidden] { display: none !important; }
 
+        #zhihu-answer-toc { display: none; }
         /* PC 保留原生顶栏。右侧给浮动按钮留 88px，先收窄左边距，再缩小正文。 */
         @media ${desktopQuery} {
             :root {
-                --zhihu-reading-width: min(720px, 100% - 128px);
+                --zhihu-reading-width: min(900px, 100% - 128px);
                 --zhihu-reading-start: clamp(40px, 100% - var(--zhihu-reading-width) - 88px, 350px);
+            }
+            /* 全部回答页和独立回答页的外框层数不同。只清理回答外层，不碰文章内部缩进。 */
+            #root .App-main [data-zhihu-answer-layout="question"] { padding-inline: 0 !important; }
+            [data-zhihu-native-toc] { display: none !important; }
+            html:not([data-zhihu-comments-open]):not(:has([aria-modal="true"])) #zhihu-answer-toc:not([hidden]) {
+                display: flex;
+                flex-direction: column;
+                position: fixed;
+                z-index: 99;
+                top: 82px;
+                right: calc(100% - var(--zhihu-reading-start) + 28px);
+                width: clamp(200px, var(--zhihu-reading-start) - 52px, 260px);
+                max-height: calc(100vh - 106px);
+                border: 1px solid #ebedf0;
+                border-radius: 10px;
+                background: white;
+                box-shadow: 0 3px 14px #1212120a;
+                overflow: hidden;
+            }
+            #zhihu-answer-toc button {
+                display: block;
+                width: 100%;
+                padding: 7px 14px;
+                text-align: left;
+                color: #526070;
+                background: transparent;
+                font-family: inherit;
+                font-size: 14px;
+                line-height: 1.55;
+                cursor: pointer;
+                overflow-wrap: anywhere;
+                border: none;
+            }
+            #zhihu-answer-toc button:hover, #zhihu-answer-toc [aria-current] {
+                color: #056de8;
+                background: #f1f6ff;
+            }
+            #zhihu-answer-toc > button { font-weight: 600; padding-block: 10px; }
+            #zhihu-answer-toc > button[aria-expanded="true"]::after { content: '‹'; float: right; }
+            #zhihu-answer-toc:has([aria-expanded="false"]) { width: auto !important; }
+            #zhihu-answer-toc > div { overflow-y: auto; overscroll-behavior: contain; padding-bottom: 6px; }
+            #zhihu-answer-toc > div[hidden] { display: none; }
+            @media (max-width: 1259px) {
+                #zhihu-answer-toc:not([hidden]) { left: 4px; right: auto !important; }
+                #zhihu-answer-toc > button[aria-expanded="false"] { writing-mode: vertical-rl; padding: 9px 3px; }
             }
             html { scroll-padding-top: 68px; }
             #toggle-header-btn { display: none; }
@@ -1251,7 +1297,7 @@ padding-bottom:0!important;
                 if (!el.matches('div, section, main, article')) continue;
                 if (!el.hasAttribute('data-zhihu-answer-layout')) {
                     restoreOverflowStyle(el);
-                    el.setAttribute('data-zhihu-answer-layout', '');
+                    el.setAttribute('data-zhihu-answer-layout', search ? 'search' : 'question');
                 }
             }
         }
@@ -1425,9 +1471,117 @@ padding-bottom:0!important;
     window.addEventListener('keydown', event => {
         if (/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| )$/.test(event.key)) resumeCollapse();
     });
+    // 目录独立于每条回答的滚动容器，切换回答时只替换章节列表。
+    const toc = document.createElement('nav');
+    toc.id = 'zhihu-answer-toc';
+    toc.hidden = true;
+    toc.setAttribute('aria-label', '当前回答目录');
+    const tocToggle = document.createElement('button');
+    tocToggle.type = 'button';
+    tocToggle.textContent = '目录';
+    const tocList = document.createElement('div');
+    toc.append(tocToggle, tocList);
+    const compactToc = window.matchMedia('(max-width: 1259px)');
+    const foldedTocs = new WeakSet();
+    let tocCards = [], tocBody, tocHeadings = [], currentChapter, compactOpen = false;
+    function syncTocToggle() {
+        const open = compactToc.matches ? compactOpen : !foldedTocs.has(tocBody);
+        tocToggle.setAttribute('aria-expanded', String(open));
+        tocToggle.title = open ? '收起目录' : '展开目录';
+        tocList.hidden = !open;
+    }
+    tocToggle.onclick = () => {
+        if (compactToc.matches) compactOpen = !compactOpen;
+        else if (foldedTocs.has(tocBody)) foldedTocs.delete(tocBody);
+        else foldedTocs.add(tocBody);
+        syncTocToggle();
+        updateToc();
+    };
+    compactToc.addEventListener('change', () => { compactOpen = false; syncTocToggle(); });
+    function refreshTocCards() {
+        tocCards = [];
+        if (!desktopScreen.matches || !location.pathname.startsWith('/question/')) return;
+        for (const body of document.querySelectorAll('#root .AnswerItem .RichContent-inner')) {
+            if (body.closest('.is-collapsed, [role="dialog"], .Modal-content')) continue;
+            const text = body.querySelector('.RichText') || body;
+            let headings = [...text.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter(h => h.textContent.trim());
+            // 部分作者用独占一段的加粗序号代替标题。忽略段首强调和正文内的数字。
+            if (!headings.length) {
+                headings = [...text.querySelectorAll('p > strong:only-child, p > b:only-child')]
+                    .filter(h => /^[一二三四五六七八九十]+[、，.]/.test(h.textContent.trim())
+                        && h.parentElement.textContent.trim() === h.textContent.trim());
+                if (headings.length < 2) headings = [];
+            }
+            tocCards.push({body, headings});
+            if (!headings.length) continue;
+            // 仅替换正文旁独立的原生目录控件，保留作者写在文章里的“目录”。
+            for (let el = text; el && !el.matches('.AnswerItem'); el = el.parentElement) {
+                const sibling = el.previousElementSibling;
+                if (sibling?.matches('div,nav,aside,button') && sibling.textContent.trim() === '目录') {
+                    sibling.setAttribute('data-zhihu-native-toc', '');
+                    break;
+                }
+            }
+        }
+    }
+    function updateToc() {
+        if (!tocCards.length) {
+            toc.hidden = true;
+            tocBody = currentChapter = undefined;
+            tocHeadings = [];
+            return;
+        }
+        let selected, best = 0;
+        for (const card of tocCards) {
+            if (!card.body.isConnected || card.body.closest('.is-collapsed')) continue;
+            const r = card.body.getBoundingClientRect();
+            const visible = Math.min(innerHeight, r.bottom) - Math.max(68, r.top);
+            if (visible > best) { selected = card; best = visible; }
+        }
+        toc.hidden = !selected?.headings.length;
+        if (toc.hidden) {
+            compactOpen = false;
+            syncTocToggle();
+            return;
+        }
+        const {body, headings} = selected;
+        if (body !== tocBody || headings.length !== tocHeadings.length || headings.some((h,i) => h !== tocHeadings[i])) {
+            tocBody = body;
+            tocHeadings = headings;
+            compactOpen = false;
+            currentChapter = undefined;
+            tocList.replaceChildren(...headings.map(heading => {
+                const link = document.createElement('button');
+                link.type = 'button';
+                link.textContent = heading.textContent.trim();
+                if (heading.matches('h3,h4,h5,h6')) link.style.paddingLeft = '26px';
+                link.onclick = () => {
+                    if (compactToc.matches) { compactOpen = false; syncTocToggle(); }
+                    heading.scrollIntoView({block:'start'});
+                };
+                return link;
+            }));
+            syncTocToggle();
+        }
+        if (tocList.hidden) return;
+        let index = 0, end = headings.length;
+        while (index + 1 < end) {
+            const mid = Math.floor((index + end) / 2);
+            if (headings[mid].getBoundingClientRect().top <= 100) index = mid;
+            else end = mid;
+        }
+        const next = tocList.children[index];
+        if (currentChapter === next) return;
+        currentChapter?.removeAttribute('aria-current');
+        currentChapter = next;
+        next.setAttribute('aria-current', 'location');
+        const box = next.getBoundingClientRect(), list = tocList.getBoundingClientRect();
+        if (box.top < list.top || box.bottom > list.bottom) tocList.scrollTop += box.top - list.top;
+    }
     // 首页、搜索和问题页都使用原生收起动作。只在内容变化时查找按钮，滚动时复用。
     let desktopFolds = [];
     function refreshCollapseTargets() {
+        refreshTocCards();
         desktopFolds = desktopScreen.matches
             ? [...document.querySelectorAll('#root .RichContent:not(.is-collapsed) button.ContentItem-rightButton:not(.ContentItem-expandButton)')]
                 // 知乎在箭头图标前插入零宽空格。不要把“收起评论”当作收起答案。
@@ -1454,6 +1608,7 @@ padding-bottom:0!important;
         return target;
     }
     function updateFloatingCollapse() {
+        updateToc();
         activeCollapse = undefined;
         const commentsOpen = document.documentElement.hasAttribute('data-zhihu-comments-open');
         const profileAnswers = /^\/people\/[^/]+\/answers\/?$/.test(location.pathname);
@@ -1531,7 +1686,7 @@ padding-bottom:0!important;
         if (!document.body) return;
         if (!document.getElementById('custom-layout-css')) injectCss();
         else enforceViewport();
-        for (const button of [btn, collapseBtn]) {
+        for (const button of [btn, collapseBtn, toc]) {
             if (document.body.contains(button)) continue;
             // 页面快照可能只恢复了 DOM 副本，重新挂上带原监听器的按钮。
             document.getElementById(button.id)?.remove();
@@ -1737,7 +1892,7 @@ padding-bottom:0!important;
         // ── 诊断数据 ──
         const data = {
             timestamp: new Date().toISOString(),
-            version: '1.47',
+            version: '1.48',
             url: location.href,
             pathname: location.pathname,
             hasRoot: !!document.getElementById('root'),
@@ -1943,7 +2098,7 @@ padding-bottom:0!important;
         // 文本流更新与脚本自己的按钮/诊断 DOM 不需要重扫全站布局。
         const relevant = records.some(record => {
             const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
-            if (target?.closest('#toggle-header-btn, #zhihu-collapse-btn, #zhihu-diag-panel')) return false;
+            if (target?.closest('#toggle-header-btn, #zhihu-collapse-btn, #zhihu-answer-toc, #zhihu-diag-panel')) return false;
             // 评论提示可能在编辑器插入后才补上文字，仍需及时隐藏输入区。
             if (target?.closest('.InputLike.Editable, .CommentEditor, .CommentEditorV2, .CommentInput')) return true;
             return [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === 1);

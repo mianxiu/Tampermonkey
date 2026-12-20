@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const mobileWidth = 640;
-const desktopWidth = 720;
+const desktopWidth = 900;
 (async () => {
   const browser = await chromium.launch({channel:'msedge',headless:true});
   const page = await browser.newPage({viewport:{width:393,height:852}});
@@ -96,7 +96,7 @@ const desktopWidth = 720;
       if (width === 1920) await startup.waitForTimeout(500); // 包括延迟溢出扫描
       const viewport = await startup.evaluate(() => document.documentElement.clientWidth);
       const column = width > 768 ? Math.min(desktopWidth, viewport - 128) : Math.min(mobileWidth, viewport);
-      const edge = width > 768 ? Math.min(350, Math.max(40, viewport - 808)) : (viewport - column) / 2;
+      const edge = width > 768 ? Math.min(350, Math.max(40, viewport - 988)) : (viewport - column) / 2;
       for (const selector of ['#root', 'div:has(> .LeanAppHeaderBar)', 'header', '.SearchMain']) {
         const box = await startup.locator(selector).boundingBox();
         const fullWidth = width > 768 && !['#root', '.SearchMain'].includes(selector);
@@ -271,7 +271,7 @@ const desktopWidth = 720;
         window.resizeFrames.push([innerWidth, box.width, box.left]);
       }));
     });
-    for (const [width, left] of [[1440,350], [1158,350], [1157,349], [1024,216], [849,41],
+    for (const [width, left] of [[1440,350], [1338,350], [1337,349], [1029,41], [1028,40], [1024,40],
       [848,40], [800,40], [769,40], [768,64], [601,0], [402,0], [320,0], [393,0]]) {
       await page.setViewportSize({width,height:852});
       await page.waitForFunction(w => window.resizeFrames.at(-1)?.[0] === w, width, {timeout:2000});
