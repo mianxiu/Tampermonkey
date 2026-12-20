@@ -34,7 +34,7 @@ const {chromium} = require('playwright');
     const chapters = toc.locator('div button');
     const body = page.locator('.RichContent-inner').first();
     await chapters.first().waitFor();
-    assert.equal((await body.boundingBox()).width,900);
+    assert.equal((await body.boundingBox()).width,720);
     assert.equal((await body.boundingBox()).x,350);
     await page.locator('#literal').evaluate(p => {
       for (const [id,w,h] of [['tall',1080,2160],['wide',1600,800],['small',120,60]]) {
@@ -53,7 +53,7 @@ const {chromium} = require('playwright');
       const image = await page.locator('#' + id).boundingBox();
       assert.deepEqual([image.width,image.height],[w,h]);
     }
-    assert.equal((await body.boundingBox()).width,900);
+    assert.equal((await body.boundingBox()).width,720);
     await page.locator('figure').evaluateAll(figures => figures.forEach(f => f.remove()));
     const box = await toc.boundingBox();
     assert(box.x > 0 && box.x + box.width <= 322);
@@ -75,7 +75,11 @@ const {chromium} = require('playwright');
     await toc.waitFor();
     assert.equal(await toggle.getAttribute('aria-expanded'),'false');
     await toggle.click();
-    await page.setViewportSize({width:1024,height:800});
+    await page.setViewportSize({width:1080,height:800});
+    await chapters.first().waitFor();
+    const sidebar = await toc.boundingBox();
+    assert(sidebar.x > 0 && sidebar.x + sidebar.width < (await body.boundingBox()).x);
+    await page.setViewportSize({width:1079,height:800});
     await chapters.first().waitFor({state:'hidden'});
     const compact = await toc.boundingBox();
     assert(compact.x + compact.width <= (await body.boundingBox()).x);

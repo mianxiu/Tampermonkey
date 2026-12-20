@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎全站自适应
 // @namespace    http://tampermonkey.net/
-// @version      1.52
-// @description  知乎桌面版保留原生顶栏和搜索，首页和搜索列表最大 720px，问题和独立回答最大 900px，手机实时适配屏宽。
+// @version      1.53
+// @description  知乎桌面版保留原生顶栏和搜索，PC 正文统一最大 720px，左侧固定当前回答目录，手机实时适配屏宽。
 // @author       mianxiu
 // @homepageURL  https://github.com/mianxiu/Tampermonkey
 // @match        *://*.zhihu.com/*
@@ -33,6 +33,8 @@
     if (!window.dispatchEvent(new Event(probe, {cancelable: true}))) return;
 
     const desktopQuery = '(min-width: 769px) and (hover: hover) and (pointer: fine)';
+    // 720px 正文、右侧 88px 和左侧目录区 272px。
+    const compactTocQuery = '(max-width: 1079px)';
     // 移动端默认隐藏 Header
     let isHeaderHidden = true;
 
@@ -1029,12 +1031,8 @@ padding-bottom:0!important;
         /* PC 保留原生顶栏。右侧给浮动按钮留 88px，先收窄左边距，再缩小正文。 */
         @media ${desktopQuery} {
             :root {
-                --zhihu-reading-width: min(var(--zhihu-reading-limit, 900px), 100% - 128px);
+                --zhihu-reading-width: min(720px, 100% - 128px);
                 --zhihu-reading-start: clamp(40px, 100% - var(--zhihu-reading-width) - 88px, 350px);
-            }
-            /* 列表内展开时维持行宽。切换到问题或独立回答时，随列表容器移除恢复宽版。 */
-            :root:has(#root :is(.Topstory, .Topstory-mainColumn, .SearchMain)) {
-                --zhihu-reading-limit: 720px;
             }
             /* 展开后 body 的可滚动高度有时只有 2px，Chrome 会把第一轮滚动交给它。
                让文档直接接收滚轮，保留站点弹窗和评论打开时的滚动锁。 */
@@ -1091,7 +1089,7 @@ padding-bottom:0!important;
             #zhihu-answer-toc:has([aria-expanded="false"]) { width: auto !important; }
             #zhihu-answer-toc > div { overflow-y: auto; overscroll-behavior: contain; padding-bottom: 6px; }
             #zhihu-answer-toc > div[hidden] { display: none; }
-            @media (max-width: 1259px) {
+            @media ${compactTocQuery} {
                 #zhihu-answer-toc:not([hidden]) { left: 4px; right: auto !important; }
                 #zhihu-answer-toc > button[aria-expanded="false"] { writing-mode: vertical-rl; padding: 9px 3px; }
             }
@@ -1524,7 +1522,7 @@ padding-bottom:0!important;
     tocToggle.textContent = '目录';
     const tocList = document.createElement('div');
     toc.append(tocToggle, tocList);
-    const compactToc = window.matchMedia('(max-width: 1259px)');
+    const compactToc = window.matchMedia(compactTocQuery);
     const foldedTocs = new WeakSet();
     let tocCards = [], tocBody, tocHeadings = [], currentChapter, compactOpen = false;
     function syncTocToggle() {
@@ -1940,7 +1938,7 @@ padding-bottom:0!important;
         // ── 诊断数据 ──
         const data = {
             timestamp: new Date().toISOString(),
-            version: '1.52',
+            version: '1.53',
             url: location.href,
             pathname: location.pathname,
             hasRoot: !!document.getElementById('root'),

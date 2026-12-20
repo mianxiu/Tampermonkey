@@ -3,8 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const mobileWidth = 640;
-const desktopWidth = 900;
-const listWidth = 720;
+const desktopWidth = 720;
 (async () => {
   const browser = await chromium.launch({channel:'msedge',headless:true});
   const page = await browser.newPage({viewport:{width:393,height:852}});
@@ -96,7 +95,7 @@ const listWidth = 720;
       if (width > 768) await startup.locator('header a[href="/"]').waitFor({state:'visible',timeout:2000});
       if (width === 1920) await startup.waitForTimeout(500); // 包括延迟溢出扫描
       const viewport = await startup.evaluate(() => document.documentElement.clientWidth);
-      const column = width > 768 ? Math.min(listWidth, viewport - 128) : Math.min(mobileWidth, viewport);
+      const column = width > 768 ? Math.min(desktopWidth, viewport - 128) : Math.min(mobileWidth, viewport);
       const edge = width > 768 ? Math.min(350, Math.max(40, viewport - column - 88)) : (viewport - column) / 2;
       for (const selector of ['#root', 'div:has(> .LeanAppHeaderBar)', 'header', '.SearchMain']) {
         const box = await startup.locator(selector).boundingBox();
@@ -175,6 +174,7 @@ const listWidth = 720;
       assert(last.x >= edge && last.x + last.width <= edge + column - 74, 'Last tab must clear the profile search icon');
     }
     await startup.setViewportSize({width:1440,height:852});
+    assert.equal((await startup.locator('.ProfileMain .List-item').boundingBox()).width, desktopWidth);
     await startup.evaluate(() => {
       history.pushState(null, '', '/follow');
       document.body.innerHTML = `
@@ -192,7 +192,7 @@ const listWidth = 720;
     assert.equal(await startup.locator('.GlobalSideBar').isVisible(), false);
     for (const selector of ['.Topstory-mainColumn', '.CommentContent']) {
       const box = await startup.locator(selector).boundingBox();
-      assert.equal(box.width, listWidth);
+      assert.equal(box.width, desktopWidth);
       assert.equal(box.x, 350);
     }
     assert.equal((await startup.locator('[data-zhihu-comment-shell]').boundingBox()).width, 1440);
@@ -231,8 +231,8 @@ const listWidth = 720;
       const {top,bottom,width} = item.getBoundingClientRect();
       return {top,bottom,width,padding:getComputedStyle(item).padding};
     }));
-    assert(cards.every(card => card.width === listWidth && card.padding === '12px 0px'));
-    assert.equal((await startup.locator('.RichContent-inner').boundingBox()).width, listWidth);
+    assert(cards.every(card => card.width === desktopWidth && card.padding === '12px 0px'));
+    assert.equal((await startup.locator('.RichContent-inner').boundingBox()).width, desktopWidth);
     assert.equal(await startup.locator('.ContentItem-actions').evaluate(el => getComputedStyle(el).paddingLeft), '0px');
     assert.equal(cards[1].top, cards[0].bottom);
     await startup.locator('.ContentItem-more').click();
@@ -241,7 +241,7 @@ const listWidth = 720;
       await startup.setViewportSize({width,height:800});
       const box = await floating.boundingBox();
       const card = await startup.locator('.TopstoryItem').first().boundingBox();
-      assert.equal(card.width, Math.min(listWidth,width-128));
+      assert.equal(card.width, Math.min(desktopWidth,width-128));
       assert(box.x >= card.x + card.width && box.x + box.width <= width,
         'Desktop collapse must stay in the right margin at ' + width);
     }
@@ -274,7 +274,7 @@ const listWidth = 720;
         window.resizeFrames.push([innerWidth, box.width, box.left]);
       }));
     });
-    for (const [width, left] of [[1440,350], [1338,350], [1337,349], [1029,41], [1028,40], [1024,40],
+    for (const [width, left] of [[1440,350], [1158,350], [1157,349], [1024,216], [849,41],
       [848,40], [800,40], [769,40], [768,64], [601,0], [402,0], [320,0], [393,0]]) {
       await page.setViewportSize({width,height:852});
       await page.waitForFunction(w => window.resizeFrames.at(-1)?.[0] === w, width, {timeout:2000});
