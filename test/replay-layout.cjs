@@ -77,7 +77,8 @@ async function replay(browser, sample, source = 'component') {
           body:boxes.filter(b => b.height).map(b => b.width), scroll:document.documentElement.scrollWidth});
       })));
       const expected = width > 768 ? Math.min(720,width-128) : Math.min(width,640);
-      metrics.pass = metrics.width === width && metrics.column === expected && metrics.left === (width > 768 ? 40 : (width-expected)/2)
+      const edge = width > 768 ? Math.min(350, Math.max(40, width - 808)) : (width-expected)/2;
+      metrics.pass = metrics.width === width && metrics.column === expected && metrics.left === edge
         && (metrics.titleLeft === undefined || Math.abs(metrics.titleLeft - metrics.bodyLeft) <= 1)
         && metrics.scroll <= width+1 && !metrics.clipped.length && metrics.body.length > 0
         && metrics.body.every(w => w >= expected-80);

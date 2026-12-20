@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         知乎全站自适应
 // @namespace    http://tampermonkey.net/
-// @version      1.46
-// @description  知乎桌面版保留原生顶栏和搜索，正文与 Logo 左对齐，最大宽度 720px，手机实时适配屏宽。
+// @version      1.47
+// @description  知乎桌面版保留原生顶栏和搜索，宽屏正文左边距 350px，最大宽度 720px，手机实时适配屏宽。
 // @author       mianxiu
 // @homepageURL  https://github.com/mianxiu/Tampermonkey
 // @match        *://*.zhihu.com/*
@@ -1002,11 +1002,11 @@ padding-bottom:0!important;
         }
         #zhihu-collapse-btn[hidden] { display: none !important; }
 
-        /* PC 沿用知乎原生顶栏，正文与 Logo 左对齐，右侧为浮动按钮留位。 */
+        /* PC 保留原生顶栏。右侧给浮动按钮留 88px，先收窄左边距，再缩小正文。 */
         @media ${desktopQuery} {
             :root {
-                --zhihu-reading-start: 40px;
                 --zhihu-reading-width: min(720px, 100% - 128px);
+                --zhihu-reading-start: clamp(40px, 100% - var(--zhihu-reading-width) - 88px, 350px);
             }
             html { scroll-padding-top: 68px; }
             #toggle-header-btn { display: none; }
@@ -1737,7 +1737,7 @@ padding-bottom:0!important;
         // ── 诊断数据 ──
         const data = {
             timestamp: new Date().toISOString(),
-            version: '1.46',
+            version: '1.47',
             url: location.href,
             pathname: location.pathname,
             hasRoot: !!document.getElementById('root'),
