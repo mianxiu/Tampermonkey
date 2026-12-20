@@ -97,10 +97,20 @@ async function install(context, scenario) {
       if (scenario === 'detail403') return route.fulfill({status:403, json:{error:{code:40362}}});
       if (scenario === 'shell') return html('<div class="QuestionHeader">只有问题标题</div>');
       return html(`<div id="root"><div><main class="App-main">
-        <div class="QuestionHeader">问题标题</div>
-        <div class="Question-main"><div class="Question-mainColumn"><div class="List">
-          ${card.replace('RichContent is-collapsed','RichContent')}
-        </div></div></div>
+        <style>
+          .css-frame {width:944px; padding:0 120px}
+          @media (max-width:768px) {.css-frame {width:784px; padding:0 40px}}
+          .css-row {display:flex; height:32px}
+          .css-row > * {flex:none; width:110px}
+        </style>
+        <div class="css-frame"><div>
+          <h1>问题标题</h1>
+          <div class="css-row"><button>写回答</button><button>关注</button><button class="QuestionButtonGroup-invite">邀请回答</button></div>
+          <div class="css-row"><span>好问题</span><span>浏览</span><div class="ShareMenu">分享</div></div>
+          <div class="Question-mainColumn"><div class="List">
+            ${card.replace('RichContent is-collapsed','RichContent')}
+          </div></div>
+        </div></div>
       </main></div></div>`);
     }
     return route.abort();

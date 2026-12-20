@@ -107,6 +107,16 @@ async function measure(page, selector, label, result) {
     assert(documentWidth <= viewport + 1 && left >= edge - 1 && right <= edge + column + 1 && !clipped, label + ' clipped at ' + width);
     assert(contentWidth >= column - 80, label + ' squeezed at ' + width);
     assert.equal(bar, 'static', label + ' actions must scroll with the answer');
+    if (!live && !components && label === 'detail') {
+      const frame = await page.locator('.css-frame').boundingBox();
+      assert.equal(frame.width, column);
+      assert.equal(contentWidth, column - (desktop ? 0 : 64));
+      assert(await page.locator('.css-row > *').evaluateAll(nodes => nodes.every(node => {
+        const r = node.getBoundingClientRect();
+        const row = node.parentElement.getBoundingClientRect();
+        return r.width && r.left >= row.left - 1 && r.right <= row.right + 1 && r.bottom <= row.bottom + 1;
+      })), 'Invitation or share action clipped at ' + width);
+    }
     if (search && label === 'list') {
       const back = page.locator('.App-main button').filter({hasText:/^←$/}).first();
       if (!live || await back.count()) {

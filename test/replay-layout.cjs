@@ -26,7 +26,7 @@ function validate(sample) {
   assert(sample.nodes.some(n => n.classes.includes('RichContent-inner') && n.box[1] > 0), 'Missing answer body');
 }
 
-async function replay(browser, sample) {
+async function replay(browser, sample, source = 'component') {
   validate(sample);
   fs.mkdirSync(out, {recursive:true});
   const context = await browser.newContext({offline:true, serviceWorkers:'block'});
@@ -53,7 +53,8 @@ async function replay(browser, sample) {
       for (const el of built) {
         if (el.matches('button')) el.textContent = el.matches('.ContentItem-rightButton') ? '收起' : '操作 1234';
         else if (el.matches('.SearchItem-time')) el.textContent = '2000-01-01';
-        else if (el.matches('.QuestionHeader-title,.ContentItem-title')) el.textContent = '测试问题标题';
+        else if (el.matches('h1,.QuestionHeader-title,.ContentItem-title') && !el.childElementCount) el.textContent = '测试问题标题';
+        else if (el.matches('.ShareMenu') && !el.childElementCount) el.textContent = '分享';
         else if (el.matches('p,pre,figure,table,.RichContent-inner') && !el.childElementCount)
           el.textContent = '占位文字用于检查换行。'.repeat(14);
       }
@@ -65,7 +66,7 @@ async function replay(browser, sample) {
         const root = document.getElementById('root');
         const col = root.getBoundingClientRect();
         const boxes = [...root.querySelectorAll('.AnswerItem .RichContent-inner')].map(e => e.getBoundingClientRect());
-        const clipped = [...root.querySelectorAll('.QuestionHeader-title,.ContentItem-title,.RichContent-inner,p,pre,button,.SearchItem-time')]
+        const clipped = [...root.querySelectorAll('h1,.QuestionHeader-title,.ContentItem-title,.RichContent-inner,p,pre,button,.SearchItem-time,.ShareMenu')]
           .filter(e => {
             const r = e.getBoundingClientRect();
             return r.width && (r.left < col.left - 1 || r.right > col.right + 1);
@@ -84,7 +85,7 @@ async function replay(browser, sample) {
     console.log('PASS', sample.page, report.checks.length, 'offline viewport checks');
   } finally {
     await context.close();
-    fs.writeFileSync(path.join(out, sample.page + '-report.json'), JSON.stringify(report,null,2));
+    fs.writeFileSync(path.join(out, source + '-' + sample.page + '-report.json'), JSON.stringify(report,null,2));
   }
 }
 
@@ -115,7 +116,7 @@ async function selfTest(browser) {
     assert(!/private|secret|zhihu\.com|这段文字|测试长回答/i.test(JSON.stringify(sample)));
     assert.deepEqual(await page.locator('.RichContent-inner').first().boundingBox(), before);
     await context.close();
-    await replay(browser, sample);
+    await replay(browser, sample, 'fixture');
     const bad = structuredClone(sample);
     bad.nodes[0].tag = 'SCRIPT';
     assert.throws(() => validate(bad));
@@ -143,16 +144,16 @@ async function readSample(arg) {
   assert(stat.isFile() && stat.size <= 512*1024);
   const sample = JSON.parse(fs.readFileSync(arg,'utf8'));
   validate(sample);
-  return sample;
+  return {sample, source:path.basename(arg, '.json')};
 }
 
 module.exports = {collect, replay};
 if (require.main === module) (async () => {
   const arg = process.argv[2];
-  const sample = arg === '--self-test' ? null : await readSample(arg);
+  const input = arg === '--self-test' ? null : await readSample(arg);
   const browser = await chromium.launch({channel:'chrome'});
   try {
-    if (sample) await replay(browser,sample);
+    if (input) await replay(browser,input.sample,input.source);
     else await selfTest(browser);
   } finally { await browser.close(); }
 })().catch(e => { console.error(e.name, e.message.split('\n')[0]); process.exitCode = 1; });

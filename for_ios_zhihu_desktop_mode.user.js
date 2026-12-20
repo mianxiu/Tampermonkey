@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎全站自适应
 // @namespace    http://tampermonkey.net/
-// @version      1.44
+// @version      1.45
 // @description  知乎桌面版保留原生顶栏和搜索，隐藏侧栏与搜索分类，正文最大宽度 720px，手机自适应屏宽。
 // @author       mianxiu
 // @homepageURL  https://github.com/mianxiu/Tampermonkey
@@ -77,6 +77,23 @@
             min-width: 0 !important;
             margin-left: 0 !important;
             margin-right: 0 !important;
+        }
+        /* 独立回答的外框原宽 944/784px，左右各有 120/40px 留白。
+           框宽已等于阅读列，不能再让这些内边距挤压正文。 */
+        .App-main [data-zhihu-answer-layout]:has(> div > .Question-mainColumn) {
+            padding-inline: 0 !important;
+        }
+        @media not all and ${desktopQuery} {
+            .App-main [data-zhihu-answer-layout]:has(> div > .Question-mainColumn) {
+                padding-inline: 12px !important;
+            }
+            .App-main [data-zhihu-answer-layout] div:has(> .QuestionButtonGroup-invite),
+            .App-main [data-zhihu-answer-layout] div:has(> .ShareMenu):not(.ContentItem-actions, .AnswerItem *) {
+                flex-wrap: wrap !important;
+                max-width: 100% !important;
+                height: auto !important;
+                row-gap: 6px;
+            }
         }
 
         /* 所有媒体元素限制最大宽度 */
@@ -1553,11 +1570,16 @@ padding-bottom:0!important;
             if (++count === (search ? 3 : 1)) break;
         }
         if (!count) return;
-        if (!search) include(root.querySelector('.QuestionHeader-title'));
+        if (!search) {
+            include(root.querySelector('.QuestionHeader-title, main h1'));
+            for (const button of root.querySelectorAll('main .QuestionButtonGroup-invite, main .ShareMenu:not(.ContentItem *)')) {
+                for (const action of button.parentElement.children) include(action);
+            }
+        }
         if (paths.size > 300) return;
         const classes = new Set(('App-main QuestionHeader QuestionHeader-content QuestionHeader-main QuestionHeader-title '
             + 'Question-main Question-mainColumn Search-container SearchMain SearchResult-Card List List-item Card '
-            + 'ContentItem AnswerItem ContentItem-title RichContent RichContent-inner RichText is-collapsed '
+            + 'ContentItem AnswerItem ContentItem-title RichContent RichContent-inner RichText is-collapsed QuestionButtonGroup-invite ShareMenu '
             + 'ContentItem-actions RichContent-actions ContentItem-action ContentItem-rightButton VoteButton VoteButton--down SearchItem-time').split(' '));
         const elements = [...paths].sort((a,b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
         const boxes = elements.map(el => {
@@ -1704,7 +1726,7 @@ padding-bottom:0!important;
         // ── 诊断数据 ──
         const data = {
             timestamp: new Date().toISOString(),
-            version: '1.44',
+            version: '1.45',
             url: location.href,
             pathname: location.pathname,
             hasRoot: !!document.getElementById('root'),
