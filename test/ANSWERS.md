@@ -16,6 +16,12 @@
 | `node test/profile-answers.cjs --live --login` | 手动登录后在同一会话测试 | 正常线上条件通过。此模式不覆盖登录文件 |
 | `node test/layout-regression.cjs`、`node test/answer-stability.cjs`、`node test/performance-regression.cjs` | 启动、搜索、主页、首帧和性能 | 全部退出码为 0 |
 
+## Safari 后台重载
+
+先更新主脚本到 v1.49 或以上。主脚本在页面恢复、重新显示和首次操作时检查样式、按钮和 viewport。网页仍在，但样式失效时就地修复，不重新请求页面。
+
+若 Safari 重建了标签页，偶尔完全漏掉主脚本的启动，可在支持 `@require` 的脚本管理器里额外启用 [Safari 后备启动](https://raw.githubusercontent.com/mianxiu/Tampermonkey/main/for_ios_zhihu_restore.user.js)。它在 `document-end` 运行本仓库固定提交的主脚本，先探测已有实例，避免重复监听。关闭主脚本时也要关闭后备脚本。若扩展完全未运行，两者都无法启动。后备脚本跟随主脚本升级时需同步更新其版本号与固定提交。
+
 ## 从普通 Chrome 采样，断网回放
 
 日常浏览器使用 v1.44 或更新的脚本。独立回答或搜索结果出现正文后，按 `Alt+Shift+L`。手机可双击搜索浮钮，选择“导出脱敏回放”。普通浏览不会自动下载文件。完整诊断的 JSON、TXT 可能含网址和文字，不能作为回放样本。
