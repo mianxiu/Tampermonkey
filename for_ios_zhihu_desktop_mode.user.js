@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎全站自适应
 // @namespace    http://tampermonkey.net/
-// @version      1.48
+// @version      1.49
 // @description  知乎桌面版保留原生顶栏和搜索，宽屏正文最大 900px，左侧固定当前回答目录，手机实时适配屏宽。
 // @author       mianxiu
 // @homepageURL  https://github.com/mianxiu/Tampermonkey
@@ -26,6 +26,11 @@
         pending.observe(document, { childList: true });
         return;
     }
+
+    // 后备脚本可能在另一个执行环境启动。用同步事件确认当前文档中有活的实例，
+    // 不能只看快照中的样式或按钮，也不能重复绑定点击、滚动和观察器。
+    const probe = 'zhihu-desktop-mode-check';
+    if (!window.dispatchEvent(new Event(probe, {cancelable: true}))) return;
 
     const desktopQuery = '(min-width: 769px) and (hover: hover) and (pointer: fine)';
     // 移动端默认隐藏 Header
@@ -1011,6 +1016,14 @@ padding-bottom:0!important;
             }
             /* 全部回答页和独立回答页的外框层数不同。只清理回答外层，不碰文章内部缩进。 */
             #root .App-main [data-zhihu-answer-layout="question"] { padding-inline: 0 !important; }
+            /* 仅限制回答里的大图。手机长截图按视口高度缩放，原生点击看大图仍可用。 */
+            #root .AnswerItem .RichContent-inner :is(figure img, img.zh-lightbox-thumb) {
+                display: block;
+                max-width: min(100%, 640px) !important;
+                max-height: 72vh !important;
+                object-fit: contain !important;
+                margin-inline: auto !important;
+            }
             [data-zhihu-native-toc] { display: none !important; }
             html:not([data-zhihu-comments-open]):not(:has([aria-modal="true"])) #zhihu-answer-toc:not([hidden]) {
                 display: flex;
@@ -1436,6 +1449,7 @@ padding-bottom:0!important;
     };
 
     // 3d. 注入 CSS（强制覆盖，应对 SPA 切换时 <head> 被替换）
+    let layoutStyle;
     const injectCss = () => {
         // 先移除旧的（可能已被 SPA 清理但残留）
         const old = document.getElementById('custom-layout-css');
@@ -1445,6 +1459,7 @@ padding-bottom:0!important;
         style.id = 'custom-layout-css';
         style.textContent = baseCss;
         (document.head || document.documentElement).appendChild(style);
+        layoutStyle = style;
         enforceViewport();
         // CSS-in-JS 渲染可能晚于注入，延迟 300ms 后 JS 修复一次
         scheduleOverflowFix();
@@ -1682,9 +1697,14 @@ padding-bottom:0!important;
     // 初始化执行
     injectCss();
 
+    function hasLayoutStyle() {
+        return layoutStyle?.isConnected && layoutStyle.sheet && !layoutStyle.sheet.disabled
+            && layoutStyle.firstChild?.length === baseCss.length && layoutStyle.sheet.cssRules.length > 0;
+    }
+
     function maintainPage() {
         if (!document.body) return;
-        if (!document.getElementById('custom-layout-css')) injectCss();
+        if (!hasLayoutStyle()) injectCss();
         else enforceViewport();
         for (const button of [btn, collapseBtn, toc]) {
             if (document.body.contains(button)) continue;
@@ -1892,7 +1912,7 @@ padding-bottom:0!important;
         // ── 诊断数据 ──
         const data = {
             timestamp: new Date().toISOString(),
-            version: '1.48',
+            version: '1.49',
             url: location.href,
             pathname: location.pathname,
             hasRoot: !!document.getElementById('root'),
@@ -2057,15 +2077,16 @@ padding-bottom:0!important;
     window.__diagnoseOverflow = showDiagnosticPanel;
 
     // 6. MutationObserver + 防抖（解决 SPA 跳转）
-    let debounceTimer, suspended = false;
+    let debounceTimer, restoreTimer, suspended = false;
     // Safari 切到后台或进入后退缓存时，未执行的动画帧和定时器不能继续占用调度标记。
     function suspendPage() {
         suspended = true;
         clearTimeout(debounceTimer);
+        clearTimeout(restoreTimer);
         clearTimeout(overflowTimer);
         clearTimeout(clickTimer);
         if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame);
-        debounceTimer = overflowTimer = clickTimer = scrollFrame = undefined;
+        debounceTimer = restoreTimer = overflowTimer = clickTimer = scrollFrame = undefined;
     }
     function resumePage() {
         if (document.hidden || !document.body) return;
@@ -2075,19 +2096,28 @@ padding-bottom:0!important;
         checkLayoutWidth();
         init();
     }
+    // Safari 可能丢弃后台标签，重新加载时 pageshow.persisted 为 false。
+    // 还原快照和站点接管 DOM 也可能晚于 pageshow。只在恢复后补查一次，绝不刷新网页。
+    function verifyPage() {
+        if (document.hidden || !document.body) return;
+        if (suspended || !hasLayoutStyle() || !btn.isConnected || !collapseBtn.isConnected
+            || !document.querySelector('meta[name="viewport"][content*="width=device-width"]')) resumePage();
+    }
+    function onPageShown() {
+        if (document.hidden) return;
+        resumePage();
+        clearTimeout(restoreTimer);
+        restoreTimer = setTimeout(verifyPage, 800);
+    }
     window.addEventListener('pagehide', suspendPage);
-    window.addEventListener('pageshow', event => {
-        if (event.persisted || suspended) resumePage();
-    });
+    window.addEventListener('pageshow', onPageShown);
+    window.addEventListener('load', verifyPage);
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) suspendPage();
-        else resumePage();
+        else onPageShown();
     });
-    function resumeIfSuspended() {
-        if (suspended) resumePage();
-    }
-    window.addEventListener('focus', resumeIfSuspended);
-    window.addEventListener('pointerdown', resumeIfSuspended, {capture: true, passive: true});
+    window.addEventListener('focus', verifyPage);
+    window.addEventListener('pointerdown', verifyPage, {capture: true, passive: true});
 
     const observer = new MutationObserver((records) => {
         if (suspended) return;
@@ -2097,6 +2127,10 @@ padding-bottom:0!important;
         }
         // 文本流更新与脚本自己的按钮/诊断 DOM 不需要重扫全站布局。
         const relevant = records.some(record => {
+            // 样式正文被清空只会产生文本节点变更。跳过脚本自己挂载的样式，避免重试循环。
+            if (record.target === layoutStyle) return true;
+            if ([...record.addedNodes, ...record.removedNodes].every(node =>
+                node.nodeType === 1 && node.id === 'custom-layout-css')) return !layoutStyle.isConnected;
             const target = record.target.nodeType === 1 ? record.target : record.target.parentElement;
             if (target?.closest('#toggle-header-btn, #zhihu-collapse-btn, #zhihu-answer-toc, #zhihu-diag-panel')) return false;
             // 评论提示可能在编辑器插入后才补上文字，仍需及时隐藏输入区。
@@ -2113,6 +2147,10 @@ padding-bottom:0!important;
     observer.observe(document, {
         childList: true,
         subtree: true,
+    });
+    window.addEventListener(probe, event => {
+        event.preventDefault();
+        verifyPage();
     });
 
 })();

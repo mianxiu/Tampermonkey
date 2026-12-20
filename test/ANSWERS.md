@@ -4,7 +4,8 @@
 
 | 命令 | 检查范围 | 通过条件 |
 | --- | --- | --- |
-| `node test/answer-toc.cjs` | 问题页连续回答、章节定位和窗口缩放 | 宽屏目录自动展开，固定在正文左侧，按当前回答切换，手动折叠后保留选择，窄屏默认收起 |
+| `node test/answer-toc.cjs` | 问题页连续回答、章节定位、配图和窗口缩放 | 宽屏目录固定在正文左侧并随回答切换，窄屏默认收起。正文保持 900px 上限，配图最大 640px、72vh，小图不放大 |
+| `node test/mobile-resume.cjs` 和 `node test/mobile-resume.cjs --webkit` | 后台恢复、非缓存 pageshow、样式禁用或清空、按钮快照、主脚本重复及延迟执行 | 页面恢复后样式与按钮生效且只有一份，无需刷新。离线测试模拟生命周期事件，无法验证 iOS 扩展实际调度 |
 | `node test/profile-answers.cjs --search` | 离线模拟搜索结果、嵌套操作栏、长回答、详情及返回 | 日期与按钮在阅读列内，返回提示不遮挡内容，上滑收起可用，详情 403 和空白页能被识别 |
 | `node test/profile-answers.cjs --search --live --results-only` | 仅测线上首页搜索、展开、收起、返回首页 | 登录有效，搜索词正确，回答可见，按钮可操作，返回首页成功。跳过独立详情 |
 | `node test/profile-answers.cjs --search --live` | 从首页搜索 JavaScript，展开、收起，再打开搜索结果中的回答并返回 | 列表和独立详情均有正文，尺寸及交互通过。遇到访问限制就停止 |

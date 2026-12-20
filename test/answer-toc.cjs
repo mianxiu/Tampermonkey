@@ -36,6 +36,25 @@ const {chromium} = require('playwright');
     await chapters.first().waitFor();
     assert.equal((await body.boundingBox()).width,900);
     assert.equal((await body.boundingBox()).x,350);
+    await page.locator('#literal').evaluate(p => {
+      for (const [id,w,h] of [['tall',1080,2160],['wide',1600,800],['small',120,60]]) {
+        const image = document.createElement('img');
+        image.id = id;
+        image.src = 'data:image/svg+xml,' + encodeURIComponent(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"></svg>');
+        const figure = document.createElement('figure');
+        figure.style.margin = 0;
+        figure.append(image);
+        p.after(figure);
+      }
+    });
+    await page.waitForFunction(() => [...document.images].every(img => img.naturalWidth));
+    for (const [id,w,h] of [['tall',288,576],['wide',640,320],['small',120,60]]) {
+      const image = await page.locator('#' + id).boundingBox();
+      assert.deepEqual([image.width,image.height],[w,h]);
+    }
+    assert.equal((await body.boundingBox()).width,900);
+    await page.locator('figure').evaluateAll(figures => figures.forEach(f => f.remove()));
     const box = await toc.boundingBox();
     assert(box.x > 0 && box.x + box.width <= 322);
     assert.equal(await page.locator('#original').isVisible(), false);
