@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎全站自适应
 // @namespace    http://tampermonkey.net/
-// @version      1.43
+// @version      1.44
 // @description  知乎桌面版保留原生顶栏和搜索，隐藏侧栏与搜索分类，正文最大宽度 720px，手机自适应屏宽。
 // @author       mianxiu
 // @homepageURL  https://github.com/mianxiu/Tampermonkey
@@ -1150,13 +1150,8 @@ padding-bottom:0!important;
             }
             if (!overlay || getComputedStyle(overlay).position !== 'fixed') continue;
             // 弹层打开前可能被通用扫描按旧视口宽度收窄；全屏接管后恢复这些声明。
-            for (const [el, properties] of overflowStyles) {
-                if (!overlay.contains(el)) continue;
-                for (const {name, value, priority} of properties) {
-                    if (value) el.style.setProperty(name, value, priority);
-                    else el.style.removeProperty(name);
-                }
-                overflowStyles.delete(el);
+            for (const el of overflowStyles.keys()) {
+                if (overlay.contains(el)) restoreOverflowStyle(el);
             }
             overlay.setAttribute('data-zhihu-comment-overlay', '');
             let shell = content;
@@ -1214,25 +1209,20 @@ padding-bottom:0!important;
         }
     }
 
-    // 沿答案祖先链在首次绘制前建立约束，无需读取布局。
+    // 沿正文祖先链在首次绘制前建立约束，无需读取布局。
     function stabilizeAnswerLayout() {
-        if (!location.pathname.startsWith('/question/')) return;
+        const search = location.pathname === '/search';
+        if (!search && !location.pathname.startsWith('/question/')) return;
         const seen = new Set();
-        for (const seed of [...document.querySelectorAll('.AnswerItem, .QuestionHeader')].slice(0, 8)) {
+        const seeds = document.querySelectorAll(search ? '.SearchMain, .SearchMain .SearchResult-Card' : '.AnswerItem, .QuestionHeader');
+        for (const seed of [...seeds].slice(0, 8)) {
             if (seed.closest('.Modal-content, [role="dialog"]')) continue;
             for (let el = seed, depth = 0; el && el.id !== 'root' && depth < 16; el = el.parentElement, depth++) {
                 if (seen.has(el)) break;
                 seen.add(el);
                 if (!el.matches('div, section, main, article')) continue;
                 if (!el.hasAttribute('data-zhihu-answer-layout')) {
-                    const original = overflowStyles.get(el);
-                    if (original) {
-                        for (const {name, value, priority} of original) {
-                            if (value) el.style.setProperty(name, value, priority);
-                            else el.style.removeProperty(name);
-                        }
-                        overflowStyles.delete(el);
-                    }
+                    restoreOverflowStyle(el);
                     el.setAttribute('data-zhihu-answer-layout', '');
                 }
             }
@@ -1255,8 +1245,10 @@ padding-bottom:0!important;
     // 3b. 修复无法用稳定选择器命中的 CSS-in-JS 定宽容器。
     const fixOverflowingContainers = () => {
         adaptSearchLayout();
-        // WebKit 首次应用 viewport 可能晚于 document-start，以实际修复时的宽度为准。
-        if (!overflowStyles.size) layoutWidth = document.documentElement.clientWidth;
+        // 移出阅读列后恢复站点原样式。缩放期间始终保留百分比约束。
+        for (const [el, original] of overflowStyles) {
+            if (el.parentElement !== original.parent) restoreOverflowStyle(el);
+        }
         const boundsFor = layoutBounds();
         const toFix = [];
         // 只看块级/弹性容器（忽略 inline/span/button 等内联元素，它们 follow 父宽度）
@@ -1287,13 +1279,16 @@ padding-bottom:0!important;
             const available = right - Math.max(left, rect.left);
             if (available < 100 || (rect.right - right < 20 && rect.width <= width + 1)) continue;
             if (!overflowStyles.has(item.el)) {
-                overflowStyles.set(item.el, overflowProperties.map(name => ({
-                    name, value: item.el.style.getPropertyValue(name),
-                    priority: item.el.style.getPropertyPriority(name),
-                })));
+                overflowStyles.set(item.el, {
+                    parent: item.el.parentElement,
+                    properties: overflowProperties.map(name => ({
+                        name, value: item.el.style.getPropertyValue(name),
+                        priority: item.el.style.getPropertyPriority(name),
+                    })),
+                });
             }
-            item.el.style.setProperty('width', '100%', 'important');
-            item.el.style.setProperty('max-width', available + 'px', 'important');
+            // 不锁定本轮测得的像素宽度。保留元素原有 width，父容器变窄时当帧收缩。
+            item.el.style.setProperty('max-width', '100%', 'important');
             item.el.style.setProperty('min-width', '0', 'important');
             item.el.style.setProperty('margin-left', '0', 'important');
             item.el.style.setProperty('margin-right', '0', 'important');
@@ -1305,8 +1300,17 @@ padding-bottom:0!important;
         }
     };
 
-    const overflowProperties = ['width', 'max-width', 'min-width', 'margin-left', 'margin-right'];
+    const overflowProperties = ['max-width', 'min-width', 'margin-left', 'margin-right'];
     const overflowStyles = new Map();
+    function restoreOverflowStyle(el) {
+        const original = overflowStyles.get(el);
+        if (!original) return;
+        for (const {name, value, priority} of original.properties) {
+            if (value) el.style.setProperty(name, value, priority);
+            else el.style.removeProperty(name);
+        }
+        overflowStyles.delete(el);
+    }
     let overflowTimer;
     const scheduleOverflowFix = (delay = 180) => {
         // 合并同一批渲染请求，持续更新时也能按时执行，避免不断重启定时器。
@@ -1316,20 +1320,12 @@ padding-bottom:0!important;
             fixOverflowingContainers();
         }, delay);
     };
-    // Safari 工具栏收放也会触发 resize，只有列宽变化时才撤销先前的修复。
+    // 已适配的容器由 CSS 跟随视口，延迟扫描只负责发现新溢出的容器。
     let layoutWidth = document.documentElement.clientWidth;
     function checkLayoutWidth() {
         const width = document.documentElement.clientWidth;
         if (!width || layoutWidth === width) return;
         layoutWidth = width;
-        for (const [el, properties] of overflowStyles) {
-            if (!el.isConnected) continue;
-            for (const {name, value, priority} of properties) {
-                if (value) el.style.setProperty(name, value, priority);
-                else el.style.removeProperty(name);
-            }
-        }
-        overflowStyles.clear();
         scheduleOverflowFix();
     }
     window.addEventListener('resize', checkLayoutWidth);
@@ -1518,7 +1514,7 @@ padding-bottom:0!important;
         fullscreenComments();
         refreshCollapseTargets();
         for (const el of overflowStyles.keys()) {
-            if (!el.isConnected) overflowStyles.delete(el);
+            if (!el.isConnected) restoreOverflowStyle(el);
         }
         scheduleOverflowFix();
     }
@@ -1531,6 +1527,108 @@ padding-bottom:0!important;
         document.addEventListener('DOMContentLoaded', init);
     } else {
         init();
+    }
+
+    // 回放只采样正文和操作栏的布局路径，不序列化网页、正文、链接或任意属性。
+    function captureReadingLayout() {
+        const search = location.pathname === '/search';
+        if (!search && !/^\/question\/\d+\/answer\/\d+\/?$/.test(location.pathname)) return;
+        const root = document.getElementById('root');
+        const scope = search ? root?.querySelector('.SearchMain') : root;
+        if (!scope || document.querySelector('.SignFlowHomepage')) return;
+        const paths = new Set();
+        const include = el => {
+            for (; el && el !== root; el = el.parentElement) paths.add(el);
+        };
+        let count = 0;
+        for (const body of scope.querySelectorAll('.AnswerItem .RichContent-inner')) {
+            if (body.closest('[role="dialog"], .Modal-content') || !body.offsetHeight
+                || (!body.textContent.trim() && !body.querySelector('img, video'))) continue;
+            include(body);
+            const card = body.closest('.AnswerItem');
+            for (const el of card.querySelectorAll('.ContentItem-title, .ContentItem-actions, .ContentItem-actions button, .SearchItem-time')) {
+                if (el.offsetHeight) include(el);
+            }
+            for (const el of [...body.querySelectorAll('p, pre, figure, table')].slice(0, 6)) include(el);
+            if (++count === (search ? 3 : 1)) break;
+        }
+        if (!count) return;
+        if (!search) include(root.querySelector('.QuestionHeader-title'));
+        if (paths.size > 300) return;
+        const classes = new Set(('App-main QuestionHeader QuestionHeader-content QuestionHeader-main QuestionHeader-title '
+            + 'Question-main Question-mainColumn Search-container SearchMain SearchResult-Card List List-item Card '
+            + 'ContentItem AnswerItem ContentItem-title RichContent RichContent-inner RichText is-collapsed '
+            + 'ContentItem-actions RichContent-actions ContentItem-action ContentItem-rightButton VoteButton VoteButton--down SearchItem-time').split(' '));
+        const elements = [...paths].sort((a,b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+        const boxes = elements.map(el => {
+            const rect = el.getBoundingClientRect();
+            return [Math.round(rect.left), Math.round(rect.width)];
+        });
+        const sample = {format: 'zhihu-layout-1', page: search ? 'search' : 'detail',
+            viewport: document.documentElement.clientWidth, nodes: []};
+        const css = document.getElementById('custom-layout-css');
+        // 在同一任务中读取站点自身的宽度声明，避免把适配结果当作回放输入。
+        const saved = [];
+        const disabled = css.disabled;
+        try {
+            css.disabled = true;
+            for (const el of elements) {
+                if (!overflowStyles.has(el)) continue;
+                saved.push([el, el.style.cssText, overflowStyles.get(el)]);
+                restoreOverflowStyle(el);
+            }
+            for (const [i, el] of elements.entries()) {
+                const s = getComputedStyle(el);
+                const typed = el.computedStyleMap?.();
+                const style = {};
+                for (const key of ['width','min-width','max-width','padding-left','padding-right','margin-left','margin-right',
+                    'flex-basis','flex-grow','flex-shrink','column-gap','font-size']) {
+                    const value = typed?.get(key)?.toString() ?? s.getPropertyValue(key);
+                    if (/^(?:auto|none|normal|-?\d+(?:\.\d+)?(?:px|%)?)$/.test(value)) style[key] = value;
+                }
+                for (const key of ['display','box-sizing','flex-direction','flex-wrap','position','white-space','overflow-x']) {
+                    const value = s.getPropertyValue(key);
+                    if (/^[a-z-]+$/.test(value)) style[key] = value;
+                }
+                sample.nodes.push({parent: elements.indexOf(el.parentElement),
+                    tag: /^(DIV|SECTION|MAIN|ARTICLE|H1|H2|P|SPAN|BUTTON|FIGURE|PRE|TABLE)$/.test(el.tagName) ? el.tagName : 'DIV',
+                    classes: [...el.classList].filter(c => classes.has(c)), style, box: boxes[i]});
+            }
+        } finally {
+            for (const [el, inline, original] of saved) {
+                el.style.cssText = inline;
+                overflowStyles.set(el, original);
+            }
+            css.disabled = disabled;
+        }
+        return sample;
+    }
+
+    function exportReadingLayout() {
+        const sample = captureReadingLayout();
+        if (!sample) {
+            alert('请在已显示回答正文的独立详情页或搜索结果页采集。');
+            return;
+        }
+        downloadBlob(JSON.stringify(sample), 'zhihu-layout-' + sample.page + '-' + Date.now() + '.json', 'application/json');
+    }
+    document.addEventListener('keydown', event => {
+        if (event.isTrusted && !event.repeat && event.altKey && event.shiftKey && event.code === 'KeyL'
+            && !event.ctrlKey && !event.metaKey && !event.target.closest?.('input,textarea,[contenteditable]')) {
+            exportReadingLayout();
+        }
+    });
+
+    function downloadBlob(content, filename, mimeType) {
+        const url = URL.createObjectURL(new Blob([content], { type: mimeType }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.hidden = true;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
     }
 
     // 5. 溢出诊断（双击悬浮按钮弹出面板 + 可下载 JSON / 复制）
@@ -1606,7 +1704,7 @@ padding-bottom:0!important;
         // ── 诊断数据 ──
         const data = {
             timestamp: new Date().toISOString(),
-            version: '1.43',
+            version: '1.44',
             url: location.href,
             pathname: location.pathname,
             hasRoot: !!document.getElementById('root'),
@@ -1629,22 +1727,6 @@ padding-bottom:0!important;
         };
 
         const jsonStr = JSON.stringify(data, null, 2);
-
-        // ── 辅助函数：触发下载（iOS Safari 会打开新标签页预览） ──
-        const downloadBlob = (content, filename, mimeType) => {
-            const blob = new Blob([content], { type: mimeType });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = filename;
-            a.target = '_blank';
-            a.style.cssText = 'display:inline-block;padding:8px 16px;background:#0084ff;color:white;border-radius:6px;text-decoration:none;font-size:12px;font-weight:bold;margin:4px;text-align:center;';
-            a.textContent = '⬇ ' + filename;
-            document.body.appendChild(a);
-            a.click();
-            // 延迟清理（给浏览器时间打开）
-            setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 2000);
-        };
 
         const copyText = (text, label) => {
             if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1671,6 +1753,7 @@ padding-bottom:0!important;
         // 顶部操作栏（sticky）
         html += '<div style="padding:8px 10px;background:#222;position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:6px;flex-wrap:wrap;border-bottom:1px solid #444;">';
         html += '<b style="color:#fff;font-size:12px;margin-right:auto;">🔍 诊断 ' + data.overview.overflowingElements + ' 个溢出</b>';
+        if (search || detail) html += '<button id="diag-btn-layout">导出脱敏回放</button>';
         html += '<button id="diag-btn-json" style="padding:6px 12px;background:#0084ff;color:#fff;border:none;border-radius:5px;font-size:11px;font-weight:bold;">⬇ JSON</button>';
         html += '<button id="diag-btn-txt" style="padding:6px 12px;background:#0084ff;color:#fff;border:none;border-radius:5px;font-size:11px;font-weight:bold;">⬇ TXT</button>';
         html += '<button id="diag-btn-copy" style="padding:6px 12px;background:#555;color:#fff;border:none;border-radius:5px;font-size:11px;">📋 复制</button>';
@@ -1743,6 +1826,7 @@ padding-bottom:0!important;
         document.body.appendChild(panel);
 
         // ── 绑定按钮事件 ──
+        panel.querySelector('#diag-btn-layout')?.addEventListener('click', exportReadingLayout);
         panel.querySelector('#diag-btn-json').addEventListener('click', () => {
             downloadBlob(jsonStr, 'zhihu-diag-' + Date.now() + '.json', 'application/json');
         });

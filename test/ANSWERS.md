@@ -14,6 +14,14 @@
 | `node test/profile-answers.cjs --live --login` | 手动登录后在同一会话测试 | 正常线上条件通过。此模式不覆盖登录文件 |
 | `node test/layout-regression.cjs`、`node test/answer-stability.cjs`、`node test/performance-regression.cjs` | 启动、搜索、主页、首帧和性能 | 全部退出码为 0 |
 
+## 从普通 Chrome 采样，断网回放
+
+日常浏览器使用 v1.44 或更新的脚本。独立回答或搜索结果出现正文后，按 `Alt+Shift+L`。手机可双击搜索浮钮，选择“导出脱敏回放”。普通浏览不会自动下载文件。完整诊断的 JSON、TXT 可能含网址和文字，不能作为回放样本。
+
+在仓库根目录运行 `node test/replay-layout.cjs --watch`，等待默认 Downloads 文件夹中下一份新样本，五分钟超时。也可用 `node test/replay-layout.cjs "样本文件路径"` 处理已下载的文件。运行 `node test/replay-layout.cjs --self-test` 可用自造页面验证导出、脱敏、输入校验和回放。
+
+样本仅包含页面类型、视口宽度、正文与操作栏路径、指定类名和布局样式、元素横坐标及宽度。详情取首条可见回答，搜索取前三条。离线浏览器用占位文字重建结构，加载当前工作区脚本，检查不同宽度下的居中、宽度、按钮和裁切。布局检查结果存入 `test/screenshots/layout/`。回放不包含账号、原文、原始 HTML、站点脚本和媒体，不能验证实际内容加载、原生交互和所有换行细节。
+
 ## 如何判读
 
 搜索测试也可以在 `test` 目录运行 `npm run test:search`、`npm run test:results:live`、`npm run test:search:live`。登录态过期时对线上命令追加 `-- --login`，在独立 Chrome 窗口手动登录，同一会话会自动继续。测试不覆盖本地登录文件。

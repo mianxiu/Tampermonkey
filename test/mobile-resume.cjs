@@ -44,14 +44,15 @@ async function testMobile(browser) {
     await page.evaluate(() => window.scrollTo(0,document.scrollingElement.scrollHeight));
     await page.waitForFunction(n => document.querySelectorAll('.TopstoryItem').length === n, expected);
   };
-  await page.waitForFunction(() => document.querySelector('#wide').style.maxWidth === '393px');
+  await page.waitForFunction(() => document.querySelector('#wide').style.maxWidth === '100%');
+  assert.equal((await page.locator('#wide').boundingBox()).width, 393);
   assert.equal(await page.locator('#zhihu-classic-nav').isVisible(), false);
   assert((await page.locator('#end').boundingBox()).height > 0);
   // Safari 地址栏收放只改变高度，不应短暂撤销定宽修复。
   assert.equal(await page.evaluate(() => {
     window.dispatchEvent(new Event('resize'));
     return document.querySelector('#wide').style.maxWidth;
-  }), '393px');
+  }), '100%');
   await bottom(10);
   assert(await page.evaluate(() => scrollY > 0));
   await page.evaluate(() => document.body.insertAdjacentHTML('beforeend',

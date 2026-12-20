@@ -10,7 +10,10 @@
     "test:answers:live": "node profile-answers.cjs --live",
     "test:search": "node profile-answers.cjs --search",
     "test:search:live": "node profile-answers.cjs --search --live",
-    "test:results:live": "node profile-answers.cjs --search --live --results-only"
+    "test:results:live": "node profile-answers.cjs --search --live --results-only",
+    "test:replay": "node replay-layout.cjs --self-test",
+    "replay": "node replay-layout.cjs",
+    "replay:watch": "node replay-layout.cjs --watch"
   },
   "dependencies": {
     "playwright": "^1.52.0"

@@ -213,6 +213,11 @@ async function checkComponents(browser) {
   for (const [label, route, selector] of [['list',fixture.profile + '/answers',cardList],['detail',fixture.detail,'.AnswerItem']]) {
     await local.goto('https://fixture.invalid' + route);
     await measure(local, selector, label, result);
+    if (label === 'detail') {
+      const layout = require('./replay-layout.cjs');
+      await layout.replay(browser, await layout.collect(local));
+      result.layoutReplay = true;
+    }
   }
   await replay.close();
 }

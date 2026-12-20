@@ -262,6 +262,28 @@ const desktopWidth = 720;
     let state = await layout();
     assert(state.outer <=393);
     assert.equal(state.innerMax, '', 'Outer repair must avoid redundant inner mutation');
+    // 不等 180ms 维护定时器，验证每次缩放的第一帧及父容器独立变化。
+    await page.evaluate(() => {
+      window.resizeFrames = [];
+      window.addEventListener('resize', () => requestAnimationFrame(() => {
+        const box = document.querySelector('#wrapper').getBoundingClientRect();
+        window.resizeFrames.push([innerWidth, box.width, box.left]);
+      }));
+    });
+    for (const width of [1440, 848, 800, 769, 768, 601, 402, 320, 393]) {
+      await page.setViewportSize({width,height:852});
+      await page.waitForFunction(w => window.resizeFrames.at(-1)?.[0] === w, width, {timeout:2000});
+      const column = width > 768 ? Math.min(desktopWidth, width - 128) : Math.min(mobileWidth, width);
+      assert.deepEqual(await page.evaluate(() => window.resizeFrames.at(-1)), [width,column,(width-column)/2]);
+    }
+    assert.deepEqual(await page.evaluate(() => {
+      const wrapper = document.querySelector('#wrapper');
+      const host = wrapper.parentElement;
+      return [315, 393].map(w => {
+        host.style.width = w === 393 ? '' : w + 'px';
+        return wrapper.getBoundingClientRect().width;
+      });
+    }), [315,393]);
     await page.setViewportSize({width:768,height:852});
     await page.waitForTimeout(600);
     state=await layout();
