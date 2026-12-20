@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎全站自适应
 // @namespace    http://tampermonkey.net/
-// @version      1.49
+// @version      1.50
 // @description  知乎桌面版保留原生顶栏和搜索，宽屏正文最大 900px，左侧固定当前回答目录，手机实时适配屏宽。
 // @author       mianxiu
 // @homepageURL  https://github.com/mianxiu/Tampermonkey
@@ -1014,6 +1014,12 @@ padding-bottom:0!important;
                 --zhihu-reading-width: min(900px, 100% - 128px);
                 --zhihu-reading-start: clamp(40px, 100% - var(--zhihu-reading-width) - 88px, 350px);
             }
+            /* 展开后 body 的可滚动高度有时只有 2px，Chrome 会把第一轮滚动交给它。
+               让文档直接接收滚轮，保留站点弹窗和评论打开时的滚动锁。 */
+            html:not([data-zhihu-comments-open]):not(:has([aria-modal="true"], dialog[open]))
+                > body:has(#root .AnswerItem) {
+                overflow-y: visible !important;
+            }
             /* 全部回答页和独立回答页的外框层数不同。只清理回答外层，不碰文章内部缩进。 */
             #root .App-main [data-zhihu-answer-layout="question"] { padding-inline: 0 !important; }
             /* 仅限制回答里的大图。手机长截图按视口高度缩放，原生点击看大图仍可用。 */
@@ -1912,7 +1918,7 @@ padding-bottom:0!important;
         // ── 诊断数据 ──
         const data = {
             timestamp: new Date().toISOString(),
-            version: '1.49',
+            version: '1.50',
             url: location.href,
             pathname: location.pathname,
             hasRoot: !!document.getElementById('root'),
