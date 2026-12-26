@@ -4,6 +4,7 @@
 
 | 命令 | 检查范围 | 通过条件 |
 | --- | --- | --- |
+| `node test/column-article.cjs` 和 `node test/column-article.cjs --webkit` | 专栏双栏布局、侧栏异步替换、缩放与离开文章 | 宽屏标题、作者行和段落实际宽度均为 720px，手机左右各留 12px，保留文内引用和关注按钮 |
 | `node test/pin-preview.cjs` 和 `node test/pin-preview.cjs --webkit` | 关注流想法单图、多图和窗口缩放 | 横图保持原比例，图片与日期相隔约 12px，竖图不超过一格，多图仍并排 |
 | `node test/expand-wheel.cjs` | PC 首页、搜索、问题及个人主页展开后立即滚动 | 第一次滚轮直接移动文档，body 不消耗滚动，弹窗仍可锁定背景 |
 | `node test/answer-toc.cjs` | 问题页连续回答、章节定位、配图和窗口缩放 | 宽屏目录固定在正文左侧并随回答切换，窗口小于 1080px 时默认收起。正文保持 720px 上限，配图最大 640px、72vh，小图不放大 |

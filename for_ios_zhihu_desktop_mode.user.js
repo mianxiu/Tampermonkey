@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎全站自适应
 // @namespace    http://tampermonkey.net/
-// @version      1.53
+// @version      1.54
 // @description  知乎桌面版保留原生顶栏和搜索，PC 正文统一最大 720px，左侧固定当前回答目录，手机实时适配屏宽。
 // @author       mianxiu
 // @homepageURL  https://github.com/mianxiu/Tampermonkey
@@ -78,12 +78,32 @@
             box-sizing: border-box !important;
         }
         /* 答案容器在首次绘制前标记，不等延迟扫描后才改变正文行宽。 */
-        [data-zhihu-answer-layout] {
+        [data-zhihu-answer-layout],
+        #root [data-zhihu-post]:not([data-zhihu-post="sidebar"]) {
             width: 100% !important;
             max-width: 100% !important;
             min-width: 0 !important;
             margin-left: 0 !important;
             margin-right: 0 !important;
+        }
+        /* 专栏的 720px 用于标题、作者和正文，避免右栏和两层内边距瓜分阅读列。 */
+        #root [data-zhihu-post="sidebar"] { display: none !important; }
+        #root [data-zhihu-post]:has(> [data-zhihu-post="sidebar"]) {
+            display: block !important;
+        }
+        #root [data-zhihu-post] { padding-inline: 0 !important; }
+        #root [data-zhihu-post="content"] {
+            overflow-wrap: anywhere;
+        }
+        #root [data-zhihu-post="content"] :is(pre, table) {
+            display: block;
+            max-width: 100% !important;
+            overflow-x: auto;
+        }
+        #root [data-zhihu-post] .AuthorInfo-content { min-width: 0 !important; }
+        #root [data-zhihu-post] .AuthorInfo > button { flex-shrink: 0; }
+        @media not all and ${desktopQuery} {
+            #root [data-zhihu-post="reader"] { padding-inline: 12px !important; }
         }
         /* 独立回答的外框原宽 944/784px，左右各有 120/40px 留白。
            框宽已等于阅读列，不能再让这些内边距挤压正文。 */
@@ -1042,8 +1062,8 @@ padding-bottom:0!important;
             }
             /* 全部回答页和独立回答页的外框层数不同。只清理回答外层，不碰文章内部缩进。 */
             #root .App-main [data-zhihu-answer-layout="question"] { padding-inline: 0 !important; }
-            /* 仅限制回答里的大图。手机长截图按视口高度缩放，原生点击看大图仍可用。 */
-            #root .AnswerItem .RichContent-inner :is(figure img, img.zh-lightbox-thumb) {
+            /* 限制回答和专栏里的大图。手机长截图按视口高度缩放，原生点击看大图仍可用。 */
+            #root :is(.AnswerItem .RichContent-inner, [data-zhihu-post="content"]) :is(figure img, img.zh-lightbox-thumb) {
                 display: block;
                 max-width: min(100%, 640px) !important;
                 max-height: 72vh !important;
@@ -1322,8 +1342,50 @@ padding-bottom:0!important;
         }
     }
 
+    // 专栏的栏位可能只有动态类名。只检查标题和正文的共同外框旁边的侧栏，
+    // 不触碰正文内嵌的作者卡、引用或标题下的关注按钮。
+    let postNodes = new Map();
+    function stabilizePostLayout(root) {
+        const next = new Map();
+        const content = root?.querySelector('.Post-RichText')
+            || root?.querySelector('.Post-RichTextContainer .RichText, article .RichText.ztext, main .RichText.ztext')
+            || root?.querySelector('.Post-RichTextContainer, .RichText.ztext:has(> p)');
+        const title = root?.querySelector('.Post-Title, article h1, main h1') || root?.querySelector('h1');
+        if (content && title) {
+            for (const seed of [content, title]) {
+                for (let el = seed; el && el !== root && !next.has(el); el = el.parentElement) {
+                    next.set(el, el === content ? 'content' : 'path');
+                }
+            }
+            let reader = title.parentElement;
+            while (reader && reader !== root && !reader.contains(content)) reader = reader.parentElement;
+            if (reader && reader !== root) next.set(reader, 'reader');
+            for (let el = reader; el && el !== root; el = el.parentElement) {
+                const side = el.nextElementSibling;
+                if (!side || !side.matches('aside, div, section') || side.matches('[role="dialog"]')) continue;
+                if (side.matches('.Post-Sidebar, .Post-SideColumn, .AuthorCard, .HotSearchCard')
+                    || side.querySelector('.AuthorCard, .HotSearchCard')
+                    || /^(关于作者|大家都在搜)/.test(side.textContent.trimStart())) {
+                    next.set(side, 'sidebar');
+                }
+            }
+        }
+        for (const el of postNodes.keys()) {
+            if (!next.has(el)) el.removeAttribute('data-zhihu-post');
+        }
+        for (const [el, role] of next) {
+            if (el.getAttribute('data-zhihu-post') !== role) el.setAttribute('data-zhihu-post', role);
+        }
+        postNodes = next;
+    }
+
     // 沿正文祖先链在首次绘制前建立约束，无需读取布局。
     function stabilizeAnswerLayout() {
+        if (location.hostname === 'zhuanlan.zhihu.com' && /^\/p\/\d+\/?$/.test(location.pathname)) {
+            stabilizePostLayout(document.getElementById('root'));
+            return;
+        }
+        if (postNodes.size) stabilizePostLayout(null);
         const search = location.pathname === '/search';
         if (!search && !location.pathname.startsWith('/question/')) return;
         const seen = new Set();
@@ -1938,7 +2000,7 @@ padding-bottom:0!important;
         // ── 诊断数据 ──
         const data = {
             timestamp: new Date().toISOString(),
-            version: '1.53',
+            version: '1.54',
             url: location.href,
             pathname: location.pathname,
             hasRoot: !!document.getElementById('root'),
@@ -2148,7 +2210,8 @@ padding-bottom:0!important;
     const observer = new MutationObserver((records) => {
         if (suspended) return;
         // 答案先约束，再等待防抖维护，避免已显示的正文延迟换行。
-        if (records.some(record => [...record.addedNodes].some(node => node.nodeType === 1))) {
+        if (records.some(record => [...record.addedNodes].some(node => node.nodeType === 1)
+            || (postNodes.size && record.removedNodes.length))) {
             stabilizeAnswerLayout();
         }
         // 文本流更新与脚本自己的按钮/诊断 DOM 不需要重扫全站布局。
