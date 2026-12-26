@@ -9,6 +9,7 @@
 | `node test/expand-wheel.cjs` | PC 首页、搜索、问题及个人主页展开后立即滚动 | 第一次滚轮直接移动文档，body 不消耗滚动，弹窗仍可锁定背景 |
 | `node test/answer-toc.cjs` | 问题页连续回答、章节定位、配图和窗口缩放 | 宽屏目录固定在正文左侧并随回答切换，窗口小于 1080px 时默认收起。正文保持 720px 上限，配图最大 640px、72vh，小图不放大 |
 | `node test/mobile-resume.cjs` 和 `node test/mobile-resume.cjs --webkit` | 后台恢复、非缓存 pageshow、样式禁用或清空、按钮快照、主脚本重复及延迟执行 | 页面恢复后样式与按钮生效且只有一份，无需刷新。离线测试模拟生命周期事件，无法验证 iOS 扩展实际调度 |
+| `node test/mobile-navigation.cjs` 和 `node test/mobile-navigation.cjs --webkit` | 320、402、393px 下的搜索、关注、个人回答、问题和独立回答 | 左右各留 12px，保留引用缩进。连续触底两次，返回延迟重建的列表后恢复位置并能继续加载，用户触屏可中止恢复 |
 | `node test/profile-answers.cjs --search` | 离线模拟搜索结果、嵌套操作栏、长回答、详情及返回 | 日期与按钮在阅读列内，返回提示不遮挡内容，上滑收起可用，详情 403 和空白页能被识别 |
 | `node test/profile-answers.cjs --search --live --results-only` | 仅测线上首页搜索、展开、收起、返回首页 | 登录有效，搜索词正确，回答可见，按钮可操作，返回首页成功。跳过独立详情 |
 | `node test/profile-answers.cjs --search --live` | 从首页搜索 JavaScript，展开、收起，再打开搜索结果中的回答并返回 | 列表和独立详情均有正文，尺寸及交互通过。遇到访问限制就停止 |
@@ -18,6 +19,10 @@
 | `node test/profile-answers.cjs --live --control` | 相同浏览器和登录态，关闭用户脚本 | 检查站点能否加载两页并返回，不评估手机适配 |
 | `node test/profile-answers.cjs --live --login` | 手动登录后在同一会话测试 | 正常线上条件通过。此模式不覆盖登录文件 |
 | `node test/layout-regression.cjs`、`node test/answer-stability.cjs`、`node test/performance-regression.cjs` | 启动、搜索、主页、首帧和性能 | 全部退出码为 0 |
+
+## 手机返回与加载
+
+v1.55 在当前文档内记住最近 16 个历史条目的滚动位置。站点异步重建列表时，最多等 3 秒补回位置。触屏、滚轮或按键会取消等待。整页重新加载后由浏览器负责恢复位置。脚本保留原生下拉手势，下一页由知乎自己的触底观察器请求。
 
 ## Safari 后台重载
 

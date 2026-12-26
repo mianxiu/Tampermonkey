@@ -52,18 +52,23 @@ const {chromium, webkit} = require('playwright');
       assert(await page.locator('.Post-RichText').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
       console.log('PASS column article',width,expected-pad*2);
     }
-    await page.evaluate(() => {
+    // 在 DOM 变更后的首帧检查，避免 WebKit 驱动往返时间计入页面布局耗时。
+    const railVisibleNextFrame = action => page.evaluate(async action => {
+      if (action === 'replace') {
+        document.querySelector('.rail').outerHTML = '<aside class="rail"><div class="AuthorCard">资料</div></aside>';
+        document.querySelector('.columns').style.cssText = 'display:grid;grid-template-columns:1fr 296px';
+      } else {
+        history.replaceState({}, '', '/other');
+        document.querySelector('article').remove();
+      }
+      await new Promise(requestAnimationFrame);
       const rail = document.querySelector('.rail');
-      rail.outerHTML = '<aside class="rail"><div class="AuthorCard">资料</div></aside>';
-      document.querySelector('.columns').style.cssText = 'display:grid;grid-template-columns:1fr 296px';
-    });
-    await page.locator('.rail').waitFor({state:'hidden',timeout:1800});
+      const rect = rail.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && getComputedStyle(rail).visibility === 'visible';
+    }, action);
+    assert.equal(await railVisibleNextFrame('replace'), false, 'Replacement sidebar should be hidden');
     assert.equal((await box('article p')).width,720);
-    await page.evaluate(() => {
-      history.replaceState({}, '', '/other');
-      document.querySelector('article').remove();
-    });
-    await page.locator('.rail').waitFor({state:'visible',timeout:1800});
+    assert.equal(await railVisibleNextFrame('leave'), true, 'Sidebar should return when leaving the column');
     console.log('PASS dynamic sidebar and route change');
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1});

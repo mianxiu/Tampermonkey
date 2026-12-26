@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎全站自适应
 // @namespace    http://tampermonkey.net/
-// @version      1.54
+// @version      1.55
 // @description  知乎桌面版保留原生顶栏和搜索，PC 正文统一最大 720px，左侧固定当前回答目录，手机实时适配屏宽。
 // @author       mianxiu
 // @homepageURL  https://github.com/mianxiu/Tampermonkey
@@ -60,18 +60,32 @@
             margin-inline: var(--zhihu-reading-start, auto) auto !important;
         }
         /* 列表随内容增高，让文档接收滚动。保留弹窗和评论面板自己的滚动容器。 */
-        @media (max-width: 768px), (pointer: coarse) {
-            /* 推荐流末尾是零高度空节点，给它可见面积并留出底部安全区。 */
-            .Topstory-recommend > div:empty:last-child {
+        @media not all and ${desktopQuery} {
+            html:not([data-zhihu-comments-open]):not(:has([aria-modal="true"], dialog[open])):has(#root .App-main) {
+                overscroll-behavior-y: auto !important;
+            }
+            /* 让站点的触底观察器看见末尾节点，包括列表末尾多套一层的搜索结果。 */
+            #root :is(.Topstory-recommend, .Topstory-follow, .ListShortcut,
+                :is(.SearchMain, .ProfileMain, .Question-mainColumn) .List) > div:empty:last-child,
+            #root :is(.SearchMain, .ProfileMain, .Question-mainColumn) .List
+                > div:last-child > div:empty:last-child {
                 min-height: 2px !important;
             }
-            .Topstory-recommend {
+            #root :is(.Topstory-recommend, .Topstory-follow,
+                :is(.SearchMain, .ProfileMain, .Question-mainColumn) .List):not(.RichContent-inner *) {
                 padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)) !important;
             }
-            html:not([data-zhihu-comments-open]):not(:has([aria-modal="true"]))
-                :is(body, #root):has(:is(.Topstory-mainColumn, .Question-mainColumn, .SearchMain, .ProfileMain)) {
+            html:not([data-zhihu-comments-open]):not(:has([aria-modal="true"], dialog[open]))
+                :is(body, #root, .App-main):has(:is(.Topstory-mainColumn, .Question-mainColumn, .SearchMain, .ProfileMain, .Post-RichText)),
+            html:not([data-zhihu-comments-open]):not(:has([aria-modal="true"], dialog[open]))
+                #root :is(.Topstory-mainColumn, .Question-mainColumn, .SearchMain, .ProfileMain,
+                    .Topstory-recommend, .Topstory-follow, .ListShortcut,
+                    :is(.SearchMain, .ProfileMain, .Question-mainColumn) .List):not(.RichContent-inner *) {
                 height: auto !important;
                 max-height: none !important;
+                overflow-x: clip !important;
+                overflow-y: visible !important;
+                overscroll-behavior-y: auto !important;
             }
         }
         *, *::before, *::after {
@@ -112,16 +126,19 @@
             padding-inline: 0 !important;
         }
         @media not all and ${desktopQuery} {
-            #root [data-zhihu-answer-layout] > div:has(> h1),
-            .App-main [data-zhihu-answer-layout]:has(> div > .Question-mainColumn) {
-                padding-inline: 12px !important;
-            }
-            /* 同页的回答列表沿用外框的 12px，不叠加通用 List 的 20px。
-               保留段落、引用、代码块及正文内嵌卡片本身的缩进。 */
-            #root [data-zhihu-answer-layout] > div:has(> h1) :is(h1, .QuestionRichText, .QuestionHeader-topics),
-            .App-main [data-zhihu-answer-layout]:has(> div > .Question-mainColumn)
-                .Question-mainColumn :is(.List, .List-item, .Card, .AnswerItem, .RichContent, .RichContent-inner):not(.RichContent-inner *) {
+            /* 外框层数随路由变化，边距只由标题区和各页主列各给一次。 */
+            #root [data-zhihu-answer-layout],
+            #root :is(.QuestionHeader-content, .QuestionHeader-main, .QuestionHeader-title,
+                .QuestionHeader-topics, .QuestionRichText, .QuestionHeader .LabelContainer-wrapper),
+            #root :is(.Question-mainColumn, .SearchMain, .ProfileMain, .TopstoryItem)
+                :is(.List, .List-item, .Card, .ContentItem, .ContentItem-title, .RichContent, .RichContent-inner):not(.RichContent-inner *) {
                 padding-inline: 0 !important;
+            }
+            #root :is(.QuestionHeader, .Question-mainColumn),
+            #root [data-zhihu-answer-layout="question"] > div:has(> h1):not(.QuestionHeader *, .RichContent-inner *),
+            #root :is(.SearchMain, .ProfileMain) .List:not(.List .List, .RichContent-inner *),
+            #root .Topstory :is(.TopstoryItem, .HotItem) {
+                padding-inline: 12px !important;
             }
             #root [data-zhihu-answer-layout] div:has(> .QuestionButtonGroup-invite),
             #root [data-zhihu-answer-layout] div:has(> .ShareMenu):not(.ContentItem-actions, .AnswerItem *) {
@@ -231,17 +248,6 @@
             display: flex !important;
         }
         @media not all and ${desktopQuery} {
-            .QuestionRichText.QuestionRichText--expandable,
-            .QuestionRichText--expandable.QuestionRichText--collapsed,
-            .QuestionHeader-title,
-            .QuestionHeader-topics,
-            .LabelContainer-wrapper {
-                padding-left: 20px;
-            }
-            .QuestionHeader-main {
-                padding-right: 20px;
-                padding-left: 0 !important;
-            }
             .AnswerItem-authorInfo { padding: 10px 0; }
         }
         .Question-main{
@@ -430,13 +436,6 @@
         }
         .Search-container > div:has(> .SearchMain) {
             flex: 1 1 100% !important;
-        }
-        @media not all and ${desktopQuery} {
-            .Topstory .TopstoryItem,
-            .Topstory .HotItem,
-            .SearchMain .List {
-                padding-inline: 12px !important;
-            }
         }
         /* 个人主页的封面和动态各有一层桌面定宽容器。 */
         .App-main div:has(> .Card > .ProfileHeader-wrapper),
@@ -1743,12 +1742,73 @@ padding-bottom:0!important;
     window.addEventListener('resize', () => {
         if (desktopScreen.matches) updateFloatingCollapse();
     });
+    // Safari 回退时可能先显示空列表，浏览器此时只能恢复到顶部。
+    // 只在当前文档内记住最近的滚动位置，不改站点 history 或浏览器的滚动恢复模式。
+    const mobilePositions = new Map();
+    const entryKey = () => window.navigation?.currentEntry?.key || location.pathname + location.search;
+    let pendingReturn, returnTimer, headerEntry;
+    function rememberMobilePosition() {
+        if (desktopScreen.matches || pendingReturn || document.hidden
+            || document.documentElement.hasAttribute('data-zhihu-comments-open')) return;
+        const key = entryKey();
+        if (!isHeaderHidden && key === headerEntry) return;
+        mobilePositions.delete(key);
+        mobilePositions.set(key, Math.max(0, window.scrollY));
+        if (mobilePositions.size > 16) mobilePositions.delete(mobilePositions.keys().next().value);
+    }
+    function cancelReturn() {
+        if (!pendingReturn) return;
+        clearTimeout(returnTimer);
+        pendingReturn = undefined;
+    }
+    function restoreMobilePosition() {
+        if (!pendingReturn) return;
+        const {key, y, closingHeader, target} = pendingReturn;
+        if (desktopScreen.matches || entryKey() !== key || document.hidden
+            || document.querySelector('html[data-zhihu-comments-open], [aria-modal="true"], dialog[open]')) {
+            return cancelReturn();
+        }
+        // 旧详情有时会保留几帧，不能在它上面消耗掉列表的恢复请求。
+        if (target && !document.querySelector(target)) return;
+        const scroller = document.scrollingElement;
+        if (!scroller || scroller.scrollHeight - scroller.clientHeight < y) return;
+        // 站点或浏览器已恢复阅读位置时优先沿用。关闭搜索栏时去掉它带来的位移。
+        if (window.scrollY <= 1 || closingHeader) window.scrollTo({top:y, behavior:'instant'});
+        cancelReturn();
+    }
+    window.addEventListener('popstate', () => {
+        cancelReturn();
+        if (desktopScreen.matches || location.hash || document.hidden
+            || document.documentElement.hasAttribute('data-zhihu-comments-open')) return;
+        clearTimeout(clickTimer);
+        const closingHeader = !isHeaderHidden;
+        isHeaderHidden = true;
+        applyHeaderDisplay();
+        const key = entryKey();
+        const y = mobilePositions.get(key);
+        if (y > 0) {
+            const path = location.pathname;
+            const target = path === '/search' ? '.SearchMain .SearchResult-Card'
+                : path.startsWith('/people/') ? '.ProfileMain'
+                : /^\/question\/\d+\/?$/.test(path) ? '.Question-mainColumn .List'
+                : ['/', '/follow', '/hot'].includes(path) ? '.Topstory-mainColumn' : null;
+            pendingReturn = {key, y, closingHeader, target};
+            returnTimer = setTimeout(cancelReturn, 3000);
+        }
+        requestAnimationFrame(() => {
+            if (!suspended && key === entryKey()) init();
+        });
+    });
+    for (const event of ['pointerdown', 'touchstart', 'wheel', 'keydown']) {
+        window.addEventListener(event, cancelReturn, {capture:true, passive:true});
+    }
     window.addEventListener('scroll', () => {
         if (scrollFrame) return;
         scrollFrame = requestAnimationFrame(() => {
             scrollFrame = undefined;
             const delta = window.scrollY - lastScrollY;
             lastScrollY = window.scrollY;
+            rememberMobilePosition();
             if (!desktopScreen.matches && Math.abs(delta) < 4) return;
             scrollingUp = delta < 0;
             updateFloatingCollapse();
@@ -1768,6 +1828,10 @@ padding-bottom:0!important;
         e.preventDefault();
         clearTimeout(clickTimer);
         clickTimer = setTimeout(() => {
+            if (isHeaderHidden) {
+                rememberMobilePosition();
+                headerEntry = entryKey();
+            }
             isHeaderHidden = !isHeaderHidden;
             applyHeaderDisplay();
             if (!isHeaderHidden) document.querySelector('.SearchBar input')?.focus();
@@ -1803,6 +1867,7 @@ padding-bottom:0!important;
         applyHeaderDisplay();
         hideCommentComposers();
         fullscreenComments();
+        restoreMobilePosition();
         refreshCollapseTargets();
         for (const el of overflowStyles.keys()) {
             if (!el.isConnected) restoreOverflowStyle(el);
@@ -2000,7 +2065,7 @@ padding-bottom:0!important;
         // ── 诊断数据 ──
         const data = {
             timestamp: new Date().toISOString(),
-            version: '1.54',
+            version: '1.55',
             url: location.href,
             pathname: location.pathname,
             hasRoot: !!document.getElementById('root'),
@@ -2169,6 +2234,7 @@ padding-bottom:0!important;
     // Safari 切到后台或进入后退缓存时，未执行的动画帧和定时器不能继续占用调度标记。
     function suspendPage() {
         suspended = true;
+        cancelReturn();
         clearTimeout(debounceTimer);
         clearTimeout(restoreTimer);
         clearTimeout(overflowTimer);
